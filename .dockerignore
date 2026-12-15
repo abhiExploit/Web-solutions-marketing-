@@ -1,0 +1,9 @@
+# Docker ignore — keep image small
+node_modules
+.next
+.git
+.env
+.env.local
+*.log
+backend/data/marketplace.json
+backend/data/uploads
