@@ -22,12 +22,12 @@ export function SignupForm() {
     setError('')
     setSubmitting(true)
     try {
-      const result = await apiRequest<{ token: string; user: { name: string; email: string } }>('/auth/signup', {
+      const result = await apiRequest<{ token: string; user: { name: string; email: string; role: 'user' | 'admin' } }>('/auth/signup', {
         method: 'POST',
         body: jsonBody(form),
       })
       setAuthUser(result.user)
-      router.push('/dashboard')
+      router.push(result.user.role === 'admin' ? '/admin' : '/dashboard')
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Signup failed.')
     } finally {

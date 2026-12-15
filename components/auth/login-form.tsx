@@ -22,14 +22,16 @@ export function LoginForm() {
     setError('')
     setSubmitting(true)
     try {
-      const result = await apiRequest<{ token: string; user: { name: string; email: string } }>('/auth/login', {
+      const result = await apiRequest<{ token: string; user: { name: string; email: string; role: 'user' | 'admin' } }>('/auth/login', {
         method: 'POST',
         body: jsonBody({ email, password }),
       })
       setAuthUser(result.user)
       const next = new URLSearchParams(window.location.search).get('next')
       const destination = next ? new URL(next, window.location.origin) : null
-      router.push(destination?.origin === window.location.origin
+      router.push(result.user.role === 'admin'
+        ? '/admin'
+        : destination?.origin === window.location.origin
         ? `${destination.pathname}${destination.search}${destination.hash}`
         : '/dashboard')
     } catch (reason) {

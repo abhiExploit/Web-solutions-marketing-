@@ -52,6 +52,7 @@ const adminEmail     = isProduction
 const adminPassword  = isProduction
   ? require('ADMIN_PASSWORD', 'Password for the bootstrapped admin account')
   : optional('ADMIN_PASSWORD', 'Password for the bootstrapped admin account')
+optional('ADMIN_NAME', 'Display name for the bootstrapped admin account')
 if (Boolean(adminEmail) !== Boolean(adminPassword)) {
   errors.push('CONFLICT  ADMIN_EMAIL and ADMIN_PASSWORD must both be set or both be empty')
 }

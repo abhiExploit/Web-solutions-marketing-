@@ -1,19 +1,37 @@
 'use client'
 
-import Image from 'next/image'
 import { useEffect, useRef, useState } from 'react'
 import { Paperclip, Search, Send } from 'lucide-react'
-import { apiDownload, apiRequest, jsonBody } from '@/lib/api-client'
-import { sampleFreelancers, type ChatMessage } from '@/lib/sample-data'
+import { apiDownload, apiRequest, jsonBody, streamServerEvents } from '@/lib/api-client'
+import { type ChatMessage } from '@/lib/sample-data'
 import { cn } from '@/lib/utils'
 
 type Conversation = {
   id: string
   name: string
-  avatar: string
   preview: string
   time: string
   unread: number
+}
+
+function normalizeMessage(message: ChatMessage): ChatMessage | null {
+  if (!message || typeof message !== 'object') return null
+  const text = typeof message.text === 'string' ? message.text.trim() : ''
+  const attachment = message.attachment
+  const hasAttachment = attachment &&
+    typeof attachment.name === 'string' &&
+    Boolean(attachment.name.trim()) &&
+    Number.isFinite(attachment.size) &&
+    attachment.size >= 0
+  if (!text && !hasAttachment) return null
+  return { ...message, text, attachment: hasAttachment ? attachment : undefined }
+}
+
+function normalizeMessageList(messages: ChatMessage[]) {
+  if (!Array.isArray(messages)) throw new Error('The server returned an invalid message list.')
+  return messages
+    .map(normalizeMessage)
+    .filter((message): message is ChatMessage => message !== null)
 }
 
 export function Messenger() {
@@ -24,8 +42,10 @@ export function Messenger() {
   const [attachment, setAttachment] = useState<File | null>(null)
   const [filter, setFilter] = useState('')
   const [error, setError] = useState('')
+  const [liveError, setLiveError] = useState('')
   const [sending, setSending] = useState(false)
   const attachmentInput = useRef<HTMLInputElement>(null)
+  const activeIdRef = useRef(activeId)
 
   useEffect(() => {
     let cancelled = false
@@ -43,21 +63,86 @@ export function Messenger() {
   }, [])
 
   useEffect(() => {
+    activeIdRef.current = activeId
+  }, [activeId])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    let retryTimer: number | undefined
+    let cancelled = false
+
+    function handleEvent(event: { type: string; conversationId?: string; message?: ChatMessage }) {
+      if (event.type !== 'message' || !event.conversationId || !event.message) return
+      const message = normalizeMessage(event.message)
+      if (!message) return
+      const { conversationId } = event
+      setConversations((items) => items.map((item) => item.id === conversationId
+        ? {
+            ...item,
+            preview: message.text || `Attachment: ${message.attachment?.name ?? 'file'}`,
+            time: message.time,
+            unread: conversationId === activeIdRef.current ? 0 : item.unread + 1,
+          }
+        : item))
+      if (conversationId === activeIdRef.current) {
+        setMessages((items) => items.some((item) => item.id === message.id) ? items : [...items, message])
+      }
+    }
+
+    async function connect() {
+      while (!cancelled) {
+        try {
+          await streamServerEvents(handleEvent, controller.signal, () => setLiveError(''))
+          if (!cancelled) throw new Error('The live message connection closed.')
+        } catch (reason) {
+          if (cancelled) return
+          setLiveError(reason instanceof Error ? reason.message : 'Live message updates disconnected.')
+          await new Promise<void>((resolve) => {
+            const onAbort = () => {
+              if (retryTimer !== undefined) window.clearTimeout(retryTimer)
+              resolve()
+            }
+            retryTimer = window.setTimeout(() => {
+              controller.signal.removeEventListener('abort', onAbort)
+              resolve()
+            }, 2000)
+            controller.signal.addEventListener('abort', onAbort, { once: true })
+          })
+        }
+      }
+    }
+
+    void connect()
+    return () => {
+      cancelled = true
+      controller.abort()
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer)
+    }
+  }, [])
+
+  useEffect(() => {
     if (!activeId) {
       setMessages([])
       return
     }
     let cancelled = false
+    setMessages([])
     apiRequest<ChatMessage[]>(`/conversations/${encodeURIComponent(activeId)}/messages`)
-      .then((items) => { if (!cancelled) setMessages(items) })
+      .then((items) => {
+        if (!cancelled) {
+          const validMessages = normalizeMessageList(items)
+          setMessages((current) => {
+            const loadedIds = new Set(validMessages.map((item) => item.id))
+            return [...validMessages, ...current.filter((item) => !loadedIds.has(item.id))]
+          })
+        }
+      })
       .catch((reason: unknown) => { if (!cancelled) setError(reason instanceof Error ? reason.message : 'Could not load messages.') })
     return () => { cancelled = true }
   }, [activeId])
 
   const active = conversations.find((conversation) => conversation.id === activeId) ?? null
   const visibleConversations = conversations.filter((conversation) => conversation.name.toLowerCase().includes(filter.toLowerCase()))
-  const role = active ? sampleFreelancers.find((freelancer) => freelancer.name === active.name)?.role ?? 'Freelancer' : ''
-
   async function send() {
     const text = draft.trim()
     if ((!text && !attachment) || !active || sending) return
@@ -76,9 +161,11 @@ export function Messenger() {
         method: 'POST',
         body,
       })
-      setMessages((items) => [...items, message])
+      const validMessage = normalizeMessage(message)
+      if (!validMessage) throw new Error('The server returned an empty message.')
+      setMessages((items) => items.some((item) => item.id === validMessage.id) ? items : [...items, validMessage])
       setConversations((items) => items.map((item) => item.id === activeId
-        ? { ...item, preview: text || `Attachment: ${attachment?.name}`, time: message.time, unread: 0 }
+        ? { ...item, preview: text || `Attachment: ${attachment?.name}`, time: validMessage.time, unread: 0 }
         : item))
       setDraft('')
       setAttachment(null)
@@ -134,7 +221,6 @@ export function Messenger() {
                   c.id === activeId ? 'bg-secondary' : 'hover:bg-muted',
                 )}
               >
-                <Image src={c.avatar || '/placeholder.svg'} alt="" width={40} height={40} className="size-10 rounded-full object-cover" />
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center justify-between gap-2">
                     <span className="truncate text-sm font-semibold">{c.name}</span>
@@ -156,30 +242,27 @@ export function Messenger() {
       <section className="flex min-w-0 flex-col" aria-label={active ? `Conversation with ${active.name}` : 'Conversation'}>
         {active && (
           <header className="flex items-center gap-3 border-b border-border px-5 py-3">
-            <Image src={active.avatar || '/placeholder.svg'} alt="" width={40} height={40} className="size-10 rounded-full object-cover" />
-            <div>
-              <p className="text-sm font-semibold">{active.name}</p>
-              <p className="text-xs text-muted-foreground">{role}</p>
-            </div>
+            <p className="text-sm font-semibold">{active.name}</p>
           </header>
         )}
 
         <ol className="flex flex-1 flex-col gap-4 overflow-y-auto bg-muted/40 p-5">
           {error && <li role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{error}</li>}
+          {liveError && <li role="status" className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">Live updates reconnecting: {liveError}</li>}
           {!active && !error && <li className="m-auto text-sm text-muted-foreground">No conversations yet.</li>}
           {messages.length === 0 && (
             <li className="m-auto text-sm text-muted-foreground">No messages yet. Say hello!</li>
           )}
           {messages.map((m) => (
             <li key={m.id} className={cn('flex max-w-[75%] flex-col gap-1', m.from === 'me' ? 'self-end items-end' : 'self-start')}>
-              {m.text && (
+              {m.text.trim() && (
                 <p
                   className={cn(
                     'rounded-2xl px-4 py-2.5 text-sm leading-relaxed',
                     m.from === 'me' ? 'rounded-br-sm bg-primary text-primary-foreground' : 'rounded-bl-sm bg-white text-foreground',
                   )}
                 >
-                  {m.text}
+                  {m.text.trim()}
                 </p>
               )}
               {m.attachment && (

@@ -172,25 +172,19 @@ export const freelancerSkillTabs = ['All', 'Web Dev', 'UI/UX', 'Mobile', 'Backen
 export type Conversation = {
   id: string
   name: string
-  avatar: string
   preview: string
   time: string
   unread: number
 }
 
 export const sampleConversations: Conversation[] = [
-  { id: 'emily', name: 'Emily Chen', avatar: '/images/avatar-1.png', preview: 'Hi! I’m interested in your template…', time: '10:30 AM', unread: 2 },
-  { id: 'mark', name: 'Mark Davis', avatar: '/images/avatar-2.png', preview: 'Can you share more details?', time: '9:15 AM', unread: 0 },
-  { id: 'samuel', name: 'Samuel Jones', avatar: '/images/avatar-3.png', preview: 'Thanks for the update!', time: 'Yesterday', unread: 0 },
-  { id: 'jane', name: 'Jane Brooks', avatar: '/images/avatar-4.png', preview: 'I’m available for your project.', time: 'Mon', unread: 1 },
+  { id: 'admin', name: 'Admin', preview: 'Your direct chat with the admin.', time: 'Now', unread: 0 },
 ]
 
 export type ChatMessage = { id: string; from: 'me' | 'them'; text: string; time: string }
 
 export const sampleMessages: ChatMessage[] = [
-  { id: '1', from: 'them', text: 'Hi! I’m interested in your template. Is it still available?', time: '10:24 AM' },
-  { id: '2', from: 'me', text: 'Yes, it’s available! Would you like to discuss the details?', time: '10:26 AM' },
-  { id: '3', from: 'them', text: 'Great! Can you share more details about the customization options?', time: '10:30 AM' },
+  { id: 'admin-welcome', from: 'them', text: 'Welcome. This is your direct chat with the admin.', time: 'Now' },
 ]
 
 export type Transaction = {

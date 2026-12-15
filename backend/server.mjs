@@ -70,6 +70,7 @@ const store = databaseUrl
 await seedAdminAccount(store, {
   email: process.env.ADMIN_EMAIL,
   password: process.env.ADMIN_PASSWORD,
+  name: process.env.ADMIN_NAME,
 })
 const paymentService = createStripePaymentService()
 const emailService = createEmailService()

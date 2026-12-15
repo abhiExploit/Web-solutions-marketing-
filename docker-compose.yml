@@ -61,6 +61,7 @@ services:
       GITHUB_OAUTH_CLIENT_SECRET: ${GITHUB_OAUTH_CLIENT_SECRET:-}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_NAME: ${ADMIN_NAME:-Abhilash S A}
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
     volumes:
       - uploads:/app/uploads

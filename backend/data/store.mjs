@@ -2,15 +2,33 @@ import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { seedData } from './seed.mjs'
+import { normalizeMessages } from '../lib/messages.mjs'
 
 function copy(value) {
   return structuredClone(value)
 }
 
+const LEGACY_LUXURY_WATCHES_IMAGE = 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRiVnqj5uTM78r_5u3Q0JoQLH9yRnERxcwDHpyzlKcKjkZh8rZBwhXNeak&s=10'
+const DEMO_CONVERSATION_NAMES = new Set(['Emily Chen', 'Mark Davis', 'Samuel Jones', 'Jane Brooks'])
+
 export function migrateData(saved, initialData = seedData) {
   const resetDemoWallets = saved.walletSchemaVersion !== 1
   for (const [key, value] of Object.entries(initialData)) {
     if (!(key in saved)) saved[key] = copy(value)
+  }
+  saved.conversations = saved.conversations.filter((conversation) =>
+    conversation && !DEMO_CONVERSATION_NAMES.has(conversation.name),
+  )
+  for (const conversation of saved.conversations) {
+    conversation.messages = normalizeMessages(conversation.messages)
+  }
+  const luxuryWatches = saved.templates.find((template) => template.id === 'luxury-watches')
+  if (
+    luxuryWatches &&
+    (luxuryWatches.image === LEGACY_LUXURY_WATCHES_IMAGE ||
+      luxuryWatches.image === `./${LEGACY_LUXURY_WATCHES_IMAGE}`)
+  ) {
+    luxuryWatches.image = '/images/tpl-watches.png'
   }
   for (const user of saved.users) {
     if (!saved.profiles.some((profile) => profile.userId === user.id)) {
@@ -26,13 +44,6 @@ export function migrateData(saved, initialData = seedData) {
         templatePreferences: { defaultCategory: '', selectedTemplateId: '' },
         updatedAt: new Date().toISOString(),
       })
-    }
-    if (!saved.conversations.some((conversation) => conversation.ownerId === user.id)) {
-      const defaults = saved.conversations.filter((conversation) => !conversation.ownerId)
-      saved.conversations.push(...defaults.map((conversation) => ({
-        ...copy(conversation),
-        ownerId: user.id,
-      })))
     }
     for (const session of saved.sessions) {
       if (session.token && !session.tokenHash) {

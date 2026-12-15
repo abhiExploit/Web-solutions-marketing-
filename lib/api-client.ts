@@ -3,6 +3,8 @@ const TOKEN_KEY = 'websolutions-token'
 const USER_KEY = 'websolutions-user'
 let csrfToken: string | null = null
 
+export type AuthUser = { name: string; email: string; role?: 'user' | 'admin' }
+
 export function apiUrl(path: string) {
   return `${API_BASE_URL}${path}`
 }
@@ -29,16 +31,64 @@ export function getAuthUser() {
   const value = window.localStorage.getItem(USER_KEY)
   if (!value) return null
   try {
-    return JSON.parse(value) as { name: string; email: string }
+    return JSON.parse(value) as AuthUser
   } catch {
     return null
   }
 }
 
-export function setAuthUser(user: { name: string; email: string } | null) {
+export function setAuthUser(user: AuthUser | null) {
   if (typeof window === 'undefined') return
   if (user) window.localStorage.setItem(USER_KEY, JSON.stringify(user))
   else window.localStorage.removeItem(USER_KEY)
+}
+
+export type ServerEvent = {
+  type: string
+  conversationId?: string
+  message?: {
+    id: string
+    from: 'me' | 'them'
+    text: string
+    time: string
+    attachment?: { name: string; size: number; url: string }
+  }
+}
+
+export async function streamServerEvents(onEvent: (event: ServerEvent) => void, signal: AbortSignal, onOpen?: () => void) {
+  const headers = new Headers()
+  const token = getAuthToken()
+  if (token) headers.set('authorization', `Bearer ${token}`)
+
+  const response = await fetch(apiUrl('/events'), { headers, credentials: 'include', signal })
+  if (!response.ok) {
+    const data = await response.json().catch(() => null) as ApiErrorResponse | null
+    throw new Error(data?.error?.message ?? `Live updates failed (${response.status}).`)
+  }
+  if (!response.body) throw new Error('The server does not support live updates.')
+  onOpen?.()
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) return
+      buffer += decoder.decode(value, { stream: true })
+      const frames = buffer.split(/\r?\n\r?\n/)
+      buffer = frames.pop() ?? ''
+      for (const frame of frames) {
+        const data = frame.split(/\r?\n/)
+          .filter((line) => line.startsWith('data:'))
+          .map((line) => line.slice(5).trimStart())
+          .join('\n')
+        if (data) onEvent(JSON.parse(data) as ServerEvent)
+      }
+    }
+  } finally {
+    reader.releaseLock()
+  }
 }
 
 export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {

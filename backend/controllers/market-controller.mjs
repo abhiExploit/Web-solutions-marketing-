@@ -3,11 +3,46 @@ import { mkdir, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { HttpError, invalid, notFound } from '../lib/http-error.mjs'
 import { bodyObject, optionalQueryString, positiveAmount, rejectUnknownFields, requiredString, routeId } from '../lib/validation.mjs'
+import { normalizeMessages } from '../lib/messages.mjs'
 import { isAdmin } from '../lib/admin.mjs'
 
 const PLATFORM_FEE_RATE = 0.1
 const PAYMENT_METHODS = new Set(['card', 'paypal', 'upi', 'wallet'])
 const TEMPLATE_CATEGORIES = new Set(['Business', 'Portfolio', 'Ecommerce', 'Blog', 'Landing Page', 'Others'])
+const DATABASE_ANALYSIS_ADMIN_EMAIL = 'abhilash6480@gmail.com'
+
+function canViewDatabaseAnalysis(user) {
+  return isAdmin(user) && user.email?.toLowerCase() === DATABASE_ANALYSIS_ADMIN_EMAIL
+}
+
+function ownsConversation(conversation, user) {
+  if (conversation?.ownerId !== user.id) return false
+  if (isAdmin(user)) return true
+  return Boolean(
+    conversation.threadId &&
+    conversation.counterpartId &&
+    conversation.id === `admin-${conversation.counterpartId}`,
+  )
+}
+
+function databaseAnalysis({ users, profiles, sessions, passwordResets, templates, orders }) {
+  const now = Date.now()
+  return {
+    recordCounts: {
+      users: users.length,
+      profiles: profiles.length,
+      sessions: sessions.length,
+      passwordResetTokens: passwordResets.length,
+      templates: templates.length,
+      orders: orders.length,
+    },
+    statistics: {
+      activeSessions: sessions.filter((session) => !session.expiresAt || Date.parse(session.expiresAt) > now).length,
+      pendingPasswordResets: passwordResets.filter((reset) => Date.parse(reset.expiresAt) > now).length,
+      publishedTemplates: templates.filter((template) => template.status === 'Published').length,
+    },
+  }
+}
 
 function amountValue(value) {
   const parsed = typeof value === 'string' && value.trim() !== '' ? Number(value) : value
@@ -189,31 +224,19 @@ export function createMarketController(store, { uploadDir, uploadPublicUrl, paym
       ])
       const [profile] = profiles.filter((item) => item.userId === req.user.id)
       const uploadedTemplates = templates.filter((template) => template.ownerId === req.user.id)
-      const now = Date.now()
-      res.json({
+      const response = {
         user: req.user,
         profile: profile ?? null,
         totalPurchases: orders.filter((order) => order.userId === req.user.id).length,
         walletBalance: wallets[req.user.id]?.balance ?? 0,
-        messages: conversations.filter((conversation) => conversation.ownerId === req.user.id).reduce((total, conversation) => total + conversation.unread, 0),
+        messages: conversations.filter((conversation) => ownsConversation(conversation, req.user)).reduce((total, conversation) => total + conversation.unread, 0),
         recentlyViewed: templates.filter((template) => template.status === 'Published').slice(0, 4),
         uploadedTemplates,
-        databaseAnalysis: {
-          recordCounts: {
-            users: users.length,
-            profiles: profiles.length,
-            sessions: sessions.length,
-            passwordResetTokens: passwordResets.length,
-            templates: templates.length,
-            orders: orders.length,
-          },
-          statistics: {
-            activeSessions: sessions.filter((session) => !session.expiresAt || Date.parse(session.expiresAt) > now).length,
-            pendingPasswordResets: passwordResets.filter((reset) => Date.parse(reset.expiresAt) > now).length,
-            publishedTemplates: templates.filter((template) => template.status === 'Published').length,
-          },
-        },
-      })
+      }
+      if (canViewDatabaseAnalysis(req.user)) {
+        response.databaseAnalysis = databaseAnalysis({ users, profiles, sessions, passwordResets, templates, orders })
+      }
+      res.json(response)
     },
 
     adminUsers: async (req, res) => {
@@ -380,7 +403,7 @@ export function createMarketController(store, { uploadDir, uploadPublicUrl, paym
         try { res.write(': ping\n\n') } catch { /* ignore */ }
       }, 25000)
 
-      req.on('close', () => {
+      res.on('close', () => {
         clearInterval(heartbeat)
         sseClients.get(userId)?.delete(res)
         if (sseClients.get(userId)?.size === 0) sseClients.delete(userId)
@@ -451,41 +474,20 @@ export function createMarketController(store, { uploadDir, uploadPublicUrl, paym
     conversations: async (req, res) => {
       const query = optionalQueryString(req.query.q, 'q').toLowerCase()
       const conversations = (await store.read('conversations'))
-        .filter((conversation) => conversation.ownerId === req.user.id && (!query || conversation.name.toLowerCase().includes(query)))
-        .map(({ messages, ...conversation }) => conversation)
+        .filter((conversation) => ownsConversation(conversation, req.user) && (!query || conversation.name.toLowerCase().includes(query)))
+        .map(({ messages, threadId, counterpartId, ...conversation }) => conversation)
       res.json(conversations)
     },
 
-    startConversation: async (req, res) => {
-      const body = bodyObject(req.body)
-      rejectUnknownFields(body, ['freelancerId'])
-      const freelancerId = routeId(body.freelancerId, 'freelancerId')
-      const [freelancer] = (await store.read('freelancers')).filter((item) => item.id === freelancerId)
-      if (!freelancer) throw notFound('Freelancer not found.')
-      const conversation = await store.transact((data) => {
-        const existing = data.conversations.find((item) => item.ownerId === req.user.id && item.name === freelancer.name)
-        if (existing) return existing
-        const created = {
-          id: freelancer.id,
-          ownerId: req.user.id,
-          name: freelancer.name,
-          avatar: freelancer.avatar,
-          preview: 'Start a conversation',
-          time: nowLabel(),
-          unread: 0,
-          messages: [],
-        }
-        data.conversations.push(created)
-        return created
-      })
-      res.status(200).json({ id: conversation.id })
+    startConversation: async (_req, _res) => {
+      throw new HttpError(403, 'ADMIN_CHAT_ONLY', 'Messaging is limited to the Admin conversation.')
     },
 
     messages: async (req, res) => {
       const id = routeId(req.params.id, 'conversationId')
-      const [conversation] = (await store.read('conversations')).filter((item) => item.id === id && item.ownerId === req.user.id)
+      const [conversation] = (await store.read('conversations')).filter((item) => item.id === id && ownsConversation(item, req.user))
       if (!conversation) throw notFound('Conversation not found.')
-      res.json(conversation.messages.map((message) => publicMessage(message, id)))
+      res.json(normalizeMessages(conversation.messages).map((message) => publicMessage(message, id)))
     },
 
     sendMessage: async (req, res) => {
@@ -493,13 +495,14 @@ export function createMarketController(store, { uploadDir, uploadPublicUrl, paym
       const body = bodyObject(req.body)
       rejectUnknownFields(body, ['text'])
       const file = req.file
-      const text = body.text === undefined
+      const text = body.text === undefined || (file && body.text === null)
         ? ''
         : requiredString(body.text, 'text', { min: file ? 0 : 1, max: 2000 })
       if (!text && !file) throw invalid('A message or attachment is required.')
       if (file && !validMessageAttachment(file)) throw invalid('Attachment must be a valid PNG, JPEG, or PDF file no larger than 10MB.')
       const message = { id: randomUUID(), from: 'me', text, time: nowLabel() }
       let attachmentPath
+      let recipientEvent
       if (file) {
         const extension = path.extname(file.originalname).toLowerCase()
         const fileName = `${randomUUID()}${extension}`
@@ -518,12 +521,33 @@ export function createMarketController(store, { uploadDir, uploadPublicUrl, paym
           await writeFile(attachmentPath, file.buffer, { flag: 'wx' })
         }
         await store.transact((data) => {
-          const conversation = data.conversations.find((item) => item.id === id && item.ownerId === req.user.id)
+          const conversation = data.conversations.find((item) => item.id === id && ownsConversation(item, req.user))
           if (!conversation) throw notFound('Conversation not found.')
+          conversation.messages = normalizeMessages(conversation.messages)
           conversation.messages.push(message)
           conversation.preview = text || `Attachment: ${message.attachment.name}`
           conversation.time = message.time
           conversation.unread = 0
+          if (conversation.threadId && conversation.counterpartId) {
+            const counterpart = data.conversations.find((item) =>
+              item.ownerId === conversation.counterpartId && item.threadId === conversation.threadId,
+            )
+            if (counterpart) {
+              const incomingMessage = { ...message, from: 'them' }
+              counterpart.messages = normalizeMessages(counterpart.messages)
+              counterpart.messages.push(incomingMessage)
+              counterpart.preview = text || `Attachment: ${message.attachment.name}`
+              counterpart.time = message.time
+              counterpart.unread = (Number.isInteger(counterpart.unread) && counterpart.unread > 0
+                ? counterpart.unread
+                : 0) + 1
+              recipientEvent = {
+                userId: counterpart.ownerId,
+                conversationId: counterpart.id,
+                message: incomingMessage,
+              }
+            }
+          }
         })
       } catch (error) {
         if (attachmentPath) await unlink(attachmentPath).catch((cleanupError) => {
@@ -532,8 +556,14 @@ export function createMarketController(store, { uploadDir, uploadPublicUrl, paym
         throw error
       }
       res.status(201).json(publicMessage(message, id))
-      // Real-time: push new message event to recipient (the other user in conversation)
       broadcastToUser(req.user.id, { type: 'message', conversationId: id, message: publicMessage(message, id) })
+      if (recipientEvent) {
+        broadcastToUser(recipientEvent.userId, {
+          type: 'message',
+          conversationId: recipientEvent.conversationId,
+          message: publicMessage(recipientEvent.message, recipientEvent.conversationId),
+        })
+      }
     },
 
     // ---- Reviews -------------------------------------------------------
@@ -611,7 +641,7 @@ export function createMarketController(store, { uploadDir, uploadPublicUrl, paym
     downloadMessageAttachment: async (req, res) => {
       const id = routeId(req.params.id, 'conversationId')
       const messageId = routeId(req.params.messageId, 'messageId')
-      const [conversation] = (await store.read('conversations')).filter((item) => item.id === id && item.ownerId === req.user.id)
+      const [conversation] = (await store.read('conversations')).filter((item) => item.id === id && ownsConversation(item, req.user))
       const message = conversation?.messages.find((item) => item.id === messageId)
       if (!message?.attachment) throw notFound('Message attachment not found.')
       res.download(
@@ -865,7 +895,16 @@ export function createMarketController(store, { uploadDir, uploadPublicUrl, paym
         store.read('orders'),
       ])
       const revenue = orders.filter((order) => order.status === 'Completed').reduce((total, order) => total + order.amount, 0)
-      res.json({ totalUsers: users.length, totalTemplates: templates.length, totalOrders: orders.length, totalRevenue: Number(revenue.toFixed(2)) })
+      const summary = { totalUsers: users.length, totalTemplates: templates.length, totalOrders: orders.length, totalRevenue: Number(revenue.toFixed(2)) }
+      if (canViewDatabaseAnalysis(req.user)) {
+        const [profiles, sessions, passwordResets] = await Promise.all([
+          store.read('profiles'),
+          store.read('sessions'),
+          store.read('passwordResets'),
+        ])
+        summary.databaseAnalysis = databaseAnalysis({ users, profiles, sessions, passwordResets, templates, orders })
+      }
+      res.json(summary)
     },
 
     adminOrders: async (req, res) => {

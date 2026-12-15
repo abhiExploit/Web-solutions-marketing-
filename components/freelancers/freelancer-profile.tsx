@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { BadgeCheck, ChevronLeft, Clock, MapPin } from 'lucide-react'
-import { apiRequest, getAuthUser, jsonBody } from '@/lib/api-client'
+import { getAuthUser } from '@/lib/api-client'
 import { Rating } from '@/components/shared/ui-bits'
 import { formatINR, sampleTemplates, type Freelancer } from '@/lib/sample-data'
 import { cn } from '@/lib/utils'
@@ -15,23 +15,13 @@ const tabs = ['About', 'Portfolio', 'Reviews'] as const
 export function FreelancerProfile({ freelancer }: { freelancer: Freelancer }) {
   const router = useRouter()
   const [tab, setTab] = useState<(typeof tabs)[number]>('About')
-  const [contactError, setContactError] = useState('')
 
-  async function contact() {
+  function contact() {
     if (!getAuthUser()) {
-      router.push(`/login?next=${encodeURIComponent(`/freelancers/${freelancer.id}`)}`)
+      router.push(`/login?next=${encodeURIComponent('/messages')}`)
       return
     }
-    setContactError('')
-    try {
-      const conversation = await apiRequest<{ id: string }>('/conversations', {
-        method: 'POST',
-        body: jsonBody({ freelancerId: freelancer.id }),
-      })
-      router.push(`/messages?contact=${encodeURIComponent(conversation.id)}`)
-    } catch (reason) {
-      setContactError(reason instanceof Error ? reason.message : 'Could not start conversation.')
-    }
+    router.push('/messages')
   }
 
   return (
@@ -40,7 +30,6 @@ export function FreelancerProfile({ freelancer }: { freelancer: Freelancer }) {
         <ChevronLeft className="size-4" aria-hidden="true" />
         Back to freelancers
       </Link>
-      {contactError && <p role="alert" className="mt-4 text-sm text-destructive">{contactError}</p>}
 
       <section className="mt-4 rounded-xl border border-border bg-card p-6">
         <div className="flex flex-col gap-6 md:flex-row md:items-center">
@@ -74,8 +63,8 @@ export function FreelancerProfile({ freelancer }: { freelancer: Freelancer }) {
               <span className="text-sm font-normal text-muted-foreground">/hr</span>
             </p>
             <div className="flex gap-2">
-              <button type="button" onClick={() => void contact()} className="rounded-lg border border-primary px-4 py-2 text-sm font-semibold text-primary hover:bg-secondary">
-                Contact
+              <button type="button" onClick={contact} className="rounded-lg border border-primary px-4 py-2 text-sm font-semibold text-primary hover:bg-secondary">
+                Message Admin
               </button>
               <Link href={`/checkout?freelancer=${encodeURIComponent(freelancer.id)}`} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90">
                 Hire Now

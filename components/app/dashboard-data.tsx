@@ -8,14 +8,14 @@ import { apiRequest } from '@/lib/api-client'
 import { formatINR, type Template } from '@/lib/sample-data'
 
 type Dashboard = {
-  user: { name: string; email: string }
+  user: { name: string; email: string; role: 'user' | 'admin' }
   profile: { bio: string; location: string; avatarUrl: string } | null
   totalPurchases: number
   walletBalance: number
   messages: number
   recentlyViewed: Template[]
   uploadedTemplates: Array<Template & { status: string }>
-  databaseAnalysis: {
+  databaseAnalysis?: {
     recordCounts: Record<string, number>
     statistics: Record<string, number>
   }
@@ -84,24 +84,28 @@ export function DashboardData() {
           {data.uploadedTemplates.length === 0 && <li className="py-3 text-sm text-muted-foreground">You haven’t uploaded any templates yet.</li>}
         </ul>
       </section>
-      <section className="mt-8 rounded-xl border border-border bg-card p-5">
-        <h2 className="font-semibold">Database analysis</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Record counts and basic statistics across the application’s data tables.</p>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {Object.entries(data.databaseAnalysis.recordCounts).map(([table, count]) => (
-            <div key={table} className="rounded-lg bg-muted/60 p-3">
-              <p className="text-xs capitalize text-muted-foreground">{table.replace(/([A-Z])/g, ' $1')}</p>
-              <p className="mt-1 text-xl font-semibold">{count}</p>
+      {data.user.role === 'admin' &&
+        data.user.email.toLowerCase() === 'abhilash6480@gmail.com' &&
+        data.databaseAnalysis && (
+          <section className="mt-8 rounded-xl border border-border bg-card p-5">
+            <h2 className="font-semibold">Database analysis</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Record counts and basic statistics across the application’s data tables.</p>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {Object.entries(data.databaseAnalysis.recordCounts).map(([table, count]) => (
+                <div key={table} className="rounded-lg bg-muted/60 p-3">
+                  <p className="text-xs capitalize text-muted-foreground">{table.replace(/([A-Z])/g, ' $1')}</p>
+                  <p className="mt-1 text-xl font-semibold">{count}</p>
+                </div>
+              ))}
+              {Object.entries(data.databaseAnalysis.statistics).map(([stat, count]) => (
+                <div key={stat} className="rounded-lg border border-border p-3">
+                  <p className="text-xs capitalize text-muted-foreground">{stat.replace(/([A-Z])/g, ' $1')}</p>
+                  <p className="mt-1 text-xl font-semibold">{count}</p>
+                </div>
+              ))}
             </div>
-          ))}
-          {Object.entries(data.databaseAnalysis.statistics).map(([stat, count]) => (
-            <div key={stat} className="rounded-lg border border-border p-3">
-              <p className="text-xs capitalize text-muted-foreground">{stat.replace(/([A-Z])/g, ' $1')}</p>
-              <p className="mt-1 text-xl font-semibold">{count}</p>
-            </div>
-          ))}
-        </div>
-      </section>
+          </section>
+        )}
       <section className="mt-8 rounded-xl border border-border bg-card p-5">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="font-semibold">Recently Viewed Templates</h2>

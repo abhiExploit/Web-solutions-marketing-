@@ -1,9 +1,8 @@
 'use client'
 
-import Image from 'next/image'
 import { useState } from 'react'
 import { Paperclip, Search, Send } from 'lucide-react'
-import { sampleConversations, sampleMessages, sampleFreelancers, type ChatMessage } from '@/lib/sample-data'
+import { sampleConversations, sampleMessages, type ChatMessage } from '@/lib/sample-data'
 import { cn } from '@/lib/utils'
 
 export function Messenger() {
@@ -15,7 +14,6 @@ export function Messenger() {
   const active = sampleConversations.find((c) => c.id === activeId)!
   const messages = threads[activeId] ?? []
   const conversations = sampleConversations.filter((c) => c.name.toLowerCase().includes(filter.toLowerCase()))
-  const role = sampleFreelancers.find((f) => f.name === active.name)?.role ?? 'Freelancer'
 
   function send() {
     const text = draft.trim()
@@ -53,7 +51,6 @@ export function Messenger() {
                   c.id === activeId ? 'bg-secondary' : 'hover:bg-muted',
                 )}
               >
-                <Image src={c.avatar || '/placeholder.svg'} alt="" width={40} height={40} className="size-10 rounded-full object-cover" />
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center justify-between gap-2">
                     <span className="truncate text-sm font-semibold">{c.name}</span>
@@ -74,11 +71,7 @@ export function Messenger() {
 
       <section className="flex min-w-0 flex-col" aria-label={`Conversation with ${active.name}`}>
         <header className="flex items-center gap-3 border-b border-border px-5 py-3">
-          <Image src={active.avatar || '/placeholder.svg'} alt="" width={40} height={40} className="size-10 rounded-full object-cover" />
-          <div>
-            <p className="text-sm font-semibold">{active.name}</p>
-            <p className="text-xs text-muted-foreground">{role}</p>
-          </div>
+          <p className="text-sm font-semibold">{active.name}</p>
         </header>
 
         <ol className="flex flex-1 flex-col gap-4 overflow-y-auto bg-muted/40 p-5">

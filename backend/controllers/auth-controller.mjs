@@ -3,6 +3,7 @@ import { promisify } from 'node:util'
 import bcrypt from 'bcryptjs'
 import { HttpError, invalid, notFound } from '../lib/http-error.mjs'
 import { bodyObject, emailAddress, rejectUnknownFields, requiredString } from '../lib/validation.mjs'
+import { normalizeMessages } from '../lib/messages.mjs'
 import { isAdmin } from '../lib/admin.mjs'
 import { clearSessionCookie, setSessionCookie } from '../middleware/auth.mjs'
 
@@ -37,7 +38,92 @@ function profileDefaults(user) {
 }
 
 function publicUser(user) {
-  return { id: user.id, name: user.name, email: user.email, role: user.role ?? 'user' }
+  return { id: user.id, name: user.name, email: user.email, role: isAdmin(user) ? 'admin' : (user.role ?? 'user') }
+}
+
+function recordAdminLogin(data, user) {
+  const loggedInAt = new Date()
+  const time = loggedInAt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+  const profile = data.profiles.find((item) => item.userId === user.id)
+  const admins = data.users.filter(isAdmin)
+
+  if (!isAdmin(user)) {
+    const adminIds = new Set(admins.map((admin) => admin.id))
+    data.conversations = data.conversations.filter((conversation) =>
+      conversation.ownerId !== user.id ||
+      (adminIds.has(conversation.counterpartId) &&
+        conversation.id === `admin-${conversation.counterpartId}` &&
+        Boolean(conversation.threadId)),
+    )
+  }
+
+  for (const admin of admins) {
+    if (admin.id === user.id) continue
+    const conversationId = `login-${user.id}`
+    const threadId = `admin-chat-${admin.id}-${user.id}`
+    let conversation = data.conversations.find((item) =>
+      item.ownerId === admin.id && item.id === conversationId,
+    )
+    if (!conversation) {
+      conversation = {
+        id: conversationId,
+        ownerId: admin.id,
+        name: user.name,
+        avatar: profile?.avatarUrl ?? '',
+        preview: '',
+        time,
+        unread: 0,
+        messages: [],
+      }
+      data.conversations.push(conversation)
+    }
+    conversation.threadId = threadId
+    conversation.counterpartId = user.id
+
+    const message = {
+      id: randomUUID(),
+      from: 'them',
+      text: `${user.name} (${user.email}) logged in at ${loggedInAt.toISOString()}.`,
+      time,
+    }
+    conversation.messages = normalizeMessages(conversation.messages)
+    conversation.messages.push(message)
+    conversation.preview = message.text
+    conversation.time = time
+    conversation.unread = (Number.isInteger(conversation.unread) && conversation.unread > 0
+      ? conversation.unread
+      : 0) + 1
+
+    const userConversationId = `admin-${admin.id}`
+    let userConversation = data.conversations.find((item) =>
+      item.ownerId === user.id && item.id === userConversationId,
+    )
+    if (!userConversation) {
+      const adminProfile = data.profiles.find((item) => item.userId === admin.id)
+      const welcomeMessage = {
+        id: randomUUID(),
+        from: 'them',
+        text: `Welcome to WebSolutions, ${user.name}. This is your direct chat with the admin.`,
+        time,
+      }
+      userConversation = {
+        id: userConversationId,
+        ownerId: user.id,
+        counterpartId: admin.id,
+        threadId,
+        name: admin.name,
+        avatar: adminProfile?.avatarUrl ?? '',
+        preview: welcomeMessage.text,
+        time,
+        unread: 1,
+        messages: [welcomeMessage],
+      }
+      data.conversations.push(userConversation)
+    } else {
+      userConversation.threadId = threadId
+      userConversation.counterpartId = admin.id
+    }
+  }
 }
 
 function oauthConfigured(config) {
@@ -127,9 +213,8 @@ export function createAuthController(store, {
         data.users.push(user)
         data.profiles.push(profileDefaults(user))
         data.sessions.push({ tokenHash: sessionTokenHash(token), userId: user.id, createdAt: new Date().toISOString(), expiresAt: sessionExpiry() })
-        const defaults = data.conversations.filter((conversation) => !conversation.ownerId)
-        data.conversations.push(...defaults.map((conversation) => ({ ...structuredClone(conversation), ownerId: user.id })))
         data.wallets[user.id] = { balance: 0, totalEarnings: 0, totalWithdrawn: 0 }
+        recordAdminLogin(data, user)
       })
       setSessionCookie(res, token)
       res.status(201).json({ user: publicUser(user), token })
@@ -157,6 +242,7 @@ export function createAuthController(store, {
           account.passwordSalt = null
         }
         data.sessions.push({ tokenHash: sessionTokenHash(token), userId: user.id, createdAt: new Date().toISOString(), expiresAt: sessionExpiry() })
+        recordAdminLogin(data, account ?? user)
       })
       setSessionCookie(res, token)
       res.json({ user: publicUser(user), token })
@@ -329,8 +415,6 @@ export function createAuthController(store, {
           }
           data.users.push(user)
           data.profiles.push(profileDefaults(user))
-          const defaults = data.conversations.filter((conversation) => !conversation.ownerId)
-          data.conversations.push(...defaults.map((conversation) => ({ ...structuredClone(conversation), ownerId: user.id })))
           data.wallets[user.id] = { balance: 0, totalEarnings: 0, totalWithdrawn: 0 }
         }
         if (!data.profiles.some((profile) => profile.userId === user.id)) {
@@ -509,6 +593,7 @@ export function createAuthController(store, {
         const user = data.users.find((item) => item.id === exchange.userId)
         if (!user) throw new HttpError(400, 'INVALID_OAUTH_CODE', 'Sign-in code is invalid or expired.')
         data.sessions.push({ tokenHash: sessionTokenHash(token), userId: user.id, createdAt: new Date().toISOString(), expiresAt: sessionExpiry() })
+        recordAdminLogin(data, user)
         return { user: publicUser(user), token }
       })
       setSessionCookie(res, token)
@@ -537,17 +622,18 @@ export function createAuthController(store, {
   }
 }
 
-export async function seedAdminAccount(store, { email, password } = {}) {
+export async function seedAdminAccount(store, { email, password, name = 'Abhilash S A' } = {}) {
   if (!email && !password) return
   if (!email || !password) throw new Error('ADMIN_EMAIL and ADMIN_PASSWORD must both be configured to bootstrap an admin.')
   const normalizedEmail = emailAddress(email)
   const validPassword = requiredString(password, 'ADMIN_PASSWORD', { min: 8, max: 128 })
+  const adminName = requiredString(name, 'ADMIN_NAME', { min: 2, max: 100 })
   await store.transact(async (data) => {
     let user = data.users.find((item) => item.email === normalizedEmail)
     if (!user) {
       user = {
         id: randomUUID(),
-        name: normalizedEmail.split('@')[0],
+        name: adminName,
         email: normalizedEmail,
         passwordSalt: null,
         passwordHash: await hashPassword(validPassword),
@@ -557,9 +643,14 @@ export async function seedAdminAccount(store, { email, password } = {}) {
       data.users.push(user)
     } else {
       user.role = 'admin'
+      user.name = adminName
     }
-    if (!data.profiles.some((profile) => profile.userId === user.id)) {
+    const profile = data.profiles.find((item) => item.userId === user.id)
+    if (!profile) {
       data.profiles.push(profileDefaults(user))
+    } else {
+      profile.name = adminName
+      profile.email = normalizedEmail
     }
   })
 }

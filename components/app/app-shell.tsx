@@ -34,7 +34,6 @@ type NavItem = { href: string; label: string; icon: LucideIcon }
 const navByRole: Record<'user' | 'seller' | 'admin', NavItem[]> = {
   user: [
     { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { href: '/profile', label: 'Profile', icon: User },
     { href: '/settings', label: 'Settings', icon: Settings },
     { href: '/templates', label: 'Templates', icon: LayoutTemplate },
     { href: '/freelancers', label: 'Freelancers', icon: Users },
@@ -44,7 +43,6 @@ const navByRole: Record<'user' | 'seller' | 'admin', NavItem[]> = {
   ],
   seller: [
     { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { href: '/profile', label: 'Profile', icon: User },
     { href: '/settings', label: 'Settings', icon: Settings },
     { href: '/seller/upload', label: 'Upload Template', icon: CloudUpload },
     { href: '/seller/templates', label: 'My Templates', icon: LayoutTemplate },
@@ -53,7 +51,6 @@ const navByRole: Record<'user' | 'seller' | 'admin', NavItem[]> = {
   ],
   admin: [
     { href: '/admin', label: 'Dashboard', icon: LayoutDashboard },
-    { href: '/profile', label: 'Profile', icon: User },
     { href: '/settings', label: 'Account Settings', icon: Settings },
     { href: '/admin#users', label: 'Users', icon: Users },
     { href: '/templates', label: 'Templates', icon: LayoutTemplate },

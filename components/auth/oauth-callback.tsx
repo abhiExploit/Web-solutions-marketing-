@@ -17,13 +17,13 @@ export function OAuthCallback() {
       setError('Sign-in link is missing or expired. Please try again.')
       return
     }
-    apiRequest<{ token: string; user: { name: string; email: string } }>('/auth/oauth/exchange', {
+    apiRequest<{ token: string; user: { name: string; email: string; role: 'user' | 'admin' } }>('/auth/oauth/exchange', {
       method: 'POST',
       body: jsonBody({ code }),
     })
       .then((result) => {
         setAuthUser(result.user)
-        router.replace('/dashboard')
+        router.replace(result.user.role === 'admin' ? '/admin' : '/dashboard')
       })
       .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Could not complete sign-in.'))
   }, [router])

@@ -1,8 +1,9 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { PageHeading, StatCard, StatusBadge } from '@/components/shared/ui-bits'
-import { apiRequest, jsonBody } from '@/lib/api-client'
+import { apiRequest, getAuthUser, jsonBody, type AuthUser } from '@/lib/api-client'
 import { formatPrice } from '@/lib/sample-data'
 
 type Summary = {
@@ -10,6 +11,10 @@ type Summary = {
   totalTemplates: number
   totalOrders: number
   totalRevenue: number
+  databaseAnalysis?: {
+    recordCounts: Record<string, number>
+    statistics: Record<string, number>
+  }
 }
 
 type AdminOrder = {
@@ -41,6 +46,7 @@ export function AdminDashboard() {
   const [orders, setOrders] = useState<AdminOrder[]>([])
   const [templates, setTemplates] = useState<AdminTemplate[]>([])
   const [users, setUsers] = useState<AdminUser[]>([])
+  const [admin, setAdmin] = useState<AuthUser | null>(null)
   const [error, setError] = useState('')
 
   async function load() {
@@ -57,6 +63,7 @@ export function AdminDashboard() {
   }
 
   useEffect(() => {
+    setAdmin(getAuthUser())
     load().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Could not load admin data.'))
   }, [])
 
@@ -94,6 +101,15 @@ export function AdminDashboard() {
   return (
     <>
       <PageHeading title="Admin Dashboard" description="Overview of platform activity." />
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
+        <p className="text-sm">
+          Signed in as <span className="font-semibold">{admin?.name ?? 'Admin'}</span>
+          {admin?.email && <span className="text-muted-foreground"> · {admin.email}</span>}
+        </p>
+        <Link href="/seller/upload" className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90">
+          Add template
+        </Link>
+      </div>
       {error && <p role="alert" className="mb-4 text-sm text-destructive">{error}</p>}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard value={String(summary.totalUsers)} label="Total Users" />
@@ -101,6 +117,27 @@ export function AdminDashboard() {
         <StatCard value={String(summary.totalOrders)} label="Total Orders" />
         <StatCard value={formatPrice(summary.totalRevenue)} label="Total Revenue" />
       </div>
+
+      {admin?.email.toLowerCase() === 'abhilash6480@gmail.com' && summary.databaseAnalysis && (
+        <section className="mt-8 rounded-xl border border-border bg-card p-5">
+          <h2 className="font-semibold">Database analysis</h2>
+          <p className="mt-1 text-sm text-muted-foreground">Record counts and basic statistics across the application’s data tables.</p>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {Object.entries(summary.databaseAnalysis.recordCounts).map(([table, count]) => (
+              <div key={table} className="rounded-lg bg-muted/60 p-3">
+                <p className="text-xs capitalize text-muted-foreground">{table.replace(/([A-Z])/g, ' $1')}</p>
+                <p className="mt-1 text-xl font-semibold">{count}</p>
+              </div>
+            ))}
+            {Object.entries(summary.databaseAnalysis.statistics).map(([stat, count]) => (
+              <div key={stat} className="rounded-lg border border-border p-3">
+                <p className="text-xs capitalize text-muted-foreground">{stat.replace(/([A-Z])/g, ' $1')}</p>
+                <p className="mt-1 text-xl font-semibold">{count}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section id="templates" className="mt-8 overflow-hidden rounded-xl border border-border bg-card">
         <h2 className="px-5 py-4 font-semibold">Template Reviews</h2>

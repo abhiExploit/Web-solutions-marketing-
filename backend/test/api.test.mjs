@@ -188,7 +188,7 @@ test('profiles, preferences, cookie sessions, and CSRF protection work together'
     assert.equal(cookieProfile.data.name, 'Updated Profile')
     const dashboard = await jsonRequest(origin, '/api/dashboard', { token: signup.data.token })
     assert.equal(dashboard.data.profile.name, 'Updated Profile')
-    assert.equal(dashboard.data.databaseAnalysis.recordCounts.profiles, 1)
+    assert.equal('databaseAnalysis' in dashboard.data, false)
   }, { store })
 })
 
@@ -205,8 +205,11 @@ test('admin bootstrap grants only the configured account and supports user manag
     })
   })
   await import('../controllers/auth-controller.mjs').then(({ seedAdminAccount }) =>
-    seedAdminAccount(store, { email: 'root@example.com', password: 'admin-password-123' }),
+    seedAdminAccount(store, { email: 'root@example.com', password: 'admin-password-123', name: 'Abhilash S A' }),
   )
+
+  const adminProfile = (await store.read('profiles')).find((profile) => profile.email === 'root@example.com')
+  assert.equal(adminProfile.name, 'Abhilash S A')
 
   await withApi(async (origin) => {
     const regular = await jsonRequest(origin, '/api/auth/login', {
@@ -220,6 +223,7 @@ test('admin bootstrap grants only the configured account and supports user manag
       body: { email: 'root@example.com', password: 'admin-password-123' },
     })
     assert.equal(admin.data.user.role, 'admin')
+    assert.equal(admin.data.user.name, 'Abhilash S A')
     const managedUsers = await jsonRequest(origin, '/api/admin/users', { token: admin.data.token })
     assert.equal(managedUsers.response.status, 200)
     assert.equal(managedUsers.data.length, 2)
@@ -237,6 +241,120 @@ test('admin bootstrap grants only the configured account and supports user manag
       body: { role: 'admin' },
     })
     assert.equal(promoted.data.role, 'admin')
+  }, { store })
+})
+
+test('successful logins create a message in each admin inbox', async () => {
+  const store = new MemoryStore()
+  await import('../controllers/auth-controller.mjs').then(({ seedAdminAccount }) =>
+    seedAdminAccount(store, { email: 'admin-inbox@example.com', password: 'admin-inbox-password', name: 'Abhilash S A' }),
+  )
+  const adminId = (await store.read('users')).find((user) => user.email === 'admin-inbox@example.com').id
+
+  await withApi(async (origin) => {
+    const signup = await jsonRequest(origin, '/api/auth/signup', {
+      method: 'POST',
+      body: { name: 'Inbox User', email: 'inbox-user@example.com', password: 'long-enough-password' },
+    })
+    const signupConversations = await jsonRequest(origin, '/api/conversations', { token: signup.data.token })
+    assert.equal(signupConversations.data.length, 1)
+    assert.equal(signupConversations.data[0].id, `admin-${adminId}`)
+    await store.transact((data) => data.conversations.push({
+      id: 'legacy-freelancer-chat',
+      ownerId: signup.data.user.id,
+      name: 'Jane Brooks',
+      messages: [{ id: 'legacy-message', from: 'them', text: 'Old direct chat', time: '10:00 AM' }],
+    }))
+
+    const userLogin = await jsonRequest(origin, '/api/auth/login', {
+      method: 'POST',
+      body: { email: 'inbox-user@example.com', password: 'long-enough-password' },
+    })
+    assert.equal(userLogin.response.status, 200)
+    const userConversations = await jsonRequest(origin, '/api/conversations', { token: userLogin.data.token })
+    assert.equal(userConversations.data.length, 1)
+    const userAdminConversation = userConversations.data.find((item) => item.id === `admin-${adminId}`)
+    assert.ok(userAdminConversation)
+    assert.equal(userAdminConversation.name, 'Abhilash S A')
+    assert.equal(userAdminConversation.preview, 'Welcome to WebSolutions, Inbox User. This is your direct chat with the admin.')
+
+    const adminLogin = await jsonRequest(origin, '/api/auth/login', {
+      method: 'POST',
+      body: { email: 'admin-inbox@example.com', password: 'admin-inbox-password' },
+    })
+    const conversations = await jsonRequest(origin, '/api/conversations', { token: adminLogin.data.token })
+    const loginConversation = conversations.data.find((item) => item.id === `login-${signup.data.user.id}`)
+    assert.ok(loginConversation)
+
+    const messages = await jsonRequest(origin, `/api/conversations/${loginConversation.id}/messages`, {
+      token: adminLogin.data.token,
+    })
+    assert.equal(messages.data.length, 2)
+    assert.equal(messages.data[0].from, 'them')
+    assert.match(messages.data[0].text, /Inbox User \(inbox-user@example\.com\) logged in at/)
+    assert.match(messages.data[1].text, /Inbox User \(inbox-user@example\.com\) logged in at/)
+
+    const controller = new AbortController()
+    const response = await fetch(`${origin}/api/events`, {
+      headers: { authorization: `Bearer ${adminLogin.data.token}` },
+      signal: controller.signal,
+    })
+    assert.equal(response.status, 200)
+    const reader = response.body.getReader()
+    try {
+      await jsonRequest(origin, `/api/conversations/${userAdminConversation.id}/messages`, {
+        method: 'POST',
+        token: userLogin.data.token,
+        body: { text: 'I need help with my account.' },
+      })
+      let payload = ''
+      while (!payload.includes('I need help with my account.')) {
+        const { done, value } = await reader.read()
+        assert.equal(done, false)
+        payload += new TextDecoder().decode(value)
+      }
+      assert.match(payload, /"text":"I need help with my account\."/)
+
+      const updatedAdminMessages = await jsonRequest(origin, `/api/conversations/${loginConversation.id}/messages`, {
+        token: adminLogin.data.token,
+      })
+      assert.equal(updatedAdminMessages.data.at(-1).text, 'I need help with my account.')
+      assert.equal(updatedAdminMessages.data.at(-1).from, 'them')
+    } finally {
+      await reader.cancel()
+      controller.abort()
+    }
+  }, { store })
+})
+
+test('database analysis is available only to the configured admin email', async () => {
+  const store = new MemoryStore()
+  await import('../controllers/auth-controller.mjs').then(({ seedAdminAccount }) =>
+    seedAdminAccount(store, {
+      email: 'abhilash6480@gmail.com',
+      password: 'database-admin-password',
+      name: 'Abhilash S A',
+    }),
+  )
+
+  await withApi(async (origin) => {
+    const regular = await jsonRequest(origin, '/api/auth/signup', {
+      method: 'POST',
+      body: { name: 'Regular User', email: 'regular-analysis@example.com', password: 'long-enough-password' },
+    })
+    const regularDashboard = await jsonRequest(origin, '/api/dashboard', { token: regular.data.token })
+    const regularAdminSummary = await jsonRequest(origin, '/api/admin/summary', { token: regular.data.token })
+    assert.equal('databaseAnalysis' in regularDashboard.data, false)
+    assert.equal(regularAdminSummary.response.status, 403)
+
+    const admin = await jsonRequest(origin, '/api/auth/login', {
+      method: 'POST',
+      body: { email: 'abhilash6480@gmail.com', password: 'database-admin-password' },
+    })
+    const dashboard = await jsonRequest(origin, '/api/dashboard', { token: admin.data.token })
+    const summary = await jsonRequest(origin, '/api/admin/summary', { token: admin.data.token })
+    assert.equal(dashboard.data.databaseAnalysis.recordCounts.users, 2)
+    assert.equal(summary.data.databaseAnalysis.recordCounts.profiles, 2)
   }, { store })
 })
 
@@ -330,12 +448,41 @@ test('orders and seller templates validate input and persist records', async () 
 })
 
 test('messages are authenticated and validate message content', async () => {
+  const store = new MemoryStore()
+  await import('../controllers/auth-controller.mjs').then(({ seedAdminAccount }) =>
+    seedAdminAccount(store, { email: 'message-admin@example.com', password: 'message-admin-password' }),
+  )
+  const adminId = (await store.read('users')).find((user) => user.email === 'message-admin@example.com').id
+
   await withApi(async (origin) => {
     const signup = await jsonRequest(origin, '/api/auth/signup', {
       method: 'POST',
       body: { name: 'Message User', email: 'message@example.com', password: 'long-enough-password' },
     })
-    const sent = await jsonRequest(origin, '/api/conversations/emily/messages', {
+    const conversationId = `admin-${adminId}`
+    const messagesPath = `/api/conversations/${conversationId}/messages`
+    const conversations = await jsonRequest(origin, '/api/conversations', { token: signup.data.token })
+    assert.equal(conversations.data.length, 1)
+    assert.equal(conversations.data[0].id, conversationId)
+
+    const freelancerChat = await jsonRequest(origin, '/api/conversations', {
+      method: 'POST',
+      token: signup.data.token,
+      body: { freelancerId: 'emily-chen' },
+    })
+    assert.equal(freelancerChat.response.status, 403)
+    assert.equal(freelancerChat.data.error.code, 'ADMIN_CHAT_ONLY')
+
+    for (const text of ['', ' \t ', null]) {
+      const empty = await jsonRequest(origin, messagesPath, {
+        method: 'POST',
+        token: signup.data.token,
+        body: { text },
+      })
+      assert.equal(empty.response.status, 400)
+    }
+
+    const sent = await jsonRequest(origin, messagesPath, {
       method: 'POST',
       token: signup.data.token,
       body: { text: 'Can you share the details?' },
@@ -346,7 +493,7 @@ test('messages are authenticated and validate message content', async () => {
     const attachmentForm = new FormData()
     attachmentForm.set('text', 'Here is the requested document.')
     attachmentForm.set('attachment', new Blob(['%PDF-1.7\nsafe test file'], { type: 'application/pdf' }), 'project brief.pdf')
-    const attached = await jsonRequest(origin, '/api/conversations/emily/messages', {
+    const attached = await jsonRequest(origin, messagesPath, {
       method: 'POST',
       token: signup.data.token,
       body: attachmentForm,
@@ -355,7 +502,7 @@ test('messages are authenticated and validate message content', async () => {
     assert.deepEqual(attached.data.attachment, {
       name: 'project brief.pdf',
       size: Buffer.byteLength('%PDF-1.7\nsafe test file'),
-      url: `/conversations/emily/messages/${attached.data.id}/attachment`,
+      url: `/conversations/${conversationId}/messages/${attached.data.id}/attachment`,
     })
     assert.equal('fileName' in attached.data.attachment, false)
     const downloaded = await fetch(`${origin}/api${attached.data.attachment.url}`, {
@@ -364,44 +511,98 @@ test('messages are authenticated and validate message content', async () => {
     assert.equal(downloaded.status, 200)
     assert.match(downloaded.headers.get('content-disposition'), /attachment/)
     assert.equal(await downloaded.text(), '%PDF-1.7\nsafe test file')
-    const messageList = await jsonRequest(origin, '/api/conversations/emily/messages', { token: signup.data.token })
+    const messageList = await jsonRequest(origin, messagesPath, { token: signup.data.token })
     assert.equal(messageList.data.find((message) => message.id === attached.data.id).attachment.url, attached.data.attachment.url)
+    assert.ok(messageList.data.every((message) =>
+      (typeof message.text === 'string' && message.text.trim().length > 0) || Boolean(message.attachment),
+    ))
 
     const invalidAttachment = new FormData()
     invalidAttachment.set('attachment', new Blob(['not a PDF'], { type: 'application/pdf' }), 'bad.pdf')
-    const invalidFile = await jsonRequest(origin, '/api/conversations/emily/messages', {
+    const invalidFile = await jsonRequest(origin, messagesPath, {
       method: 'POST',
       token: signup.data.token,
       body: invalidAttachment,
     })
     assert.equal(invalidFile.response.status, 400)
 
-    const conversation = await jsonRequest(origin, '/api/conversations', {
+    const janeChat = await jsonRequest(origin, '/api/conversations', {
       method: 'POST',
       token: signup.data.token,
       body: { freelancerId: 'jane-brooks' },
     })
-    assert.equal(conversation.response.status, 200)
-    assert.equal(conversation.data.id, 'jane')
+    assert.equal(janeChat.response.status, 403)
 
     const secondUser = await jsonRequest(origin, '/api/auth/signup', {
       method: 'POST',
       body: { name: 'Other User', email: 'other@example.com', password: 'long-enough-password' },
     })
-    const privateMessages = await jsonRequest(origin, '/api/conversations/emily/messages', { token: secondUser.data.token })
+    const privateMessages = await jsonRequest(origin, messagesPath, { token: secondUser.data.token })
+    assert.equal(privateMessages.response.status, 200)
     assert.equal(privateMessages.data.some((message) => message.text === 'Can you share the details?'), false)
     const privateAttachment = await fetch(`${origin}/api${attached.data.attachment.url}`, {
       headers: { authorization: `Bearer ${secondUser.data.token}` },
     })
     assert.equal(privateAttachment.status, 404)
 
-    const invalid = await jsonRequest(origin, '/api/conversations/emily/messages', {
+    const invalid = await jsonRequest(origin, messagesPath, {
       method: 'POST',
       token: signup.data.token,
       body: { text: '   ' },
     })
     assert.equal(invalid.response.status, 400)
-  })
+  }, { store })
+})
+
+test('message events are streamed to the authenticated user in real time', async () => {
+  const store = new MemoryStore()
+  await import('../controllers/auth-controller.mjs').then(({ seedAdminAccount }) =>
+    seedAdminAccount(store, { email: 'live-admin@example.com', password: 'live-admin-password' }),
+  )
+  const adminId = (await store.read('users')).find((user) => user.email === 'live-admin@example.com').id
+
+  await withApi(async (origin) => {
+    const signup = await jsonRequest(origin, '/api/auth/signup', {
+      method: 'POST',
+      body: { name: 'Live Message User', email: 'live-message@example.com', password: 'long-enough-password' },
+    })
+    const adminLogin = await jsonRequest(origin, '/api/auth/login', {
+      method: 'POST',
+      body: { email: 'live-admin@example.com', password: 'live-admin-password' },
+    })
+    const adminConversationId = `login-${signup.data.user.id}`
+    const controller = new AbortController()
+    const response = await fetch(`${origin}/api/events`, {
+      headers: { authorization: `Bearer ${adminLogin.data.token}` },
+      signal: controller.signal,
+    })
+    assert.equal(response.status, 200)
+
+    const reader = response.body.getReader()
+    try {
+      const sent = await jsonRequest(origin, `/api/conversations/admin-${adminId}/messages`, {
+        method: 'POST',
+        token: signup.data.token,
+        body: { text: 'Live update test' },
+      })
+      assert.equal(sent.response.status, 201)
+
+      let payload = ''
+      while (!payload.includes('"type":"message"')) {
+        const { done, value } = await reader.read()
+        assert.equal(done, false)
+        payload += new TextDecoder().decode(value)
+      }
+      assert.match(payload, /"text":"Live update test"/)
+      const adminMessages = await jsonRequest(origin, `/api/conversations/${adminConversationId}/messages`, {
+        token: adminLogin.data.token,
+      })
+      assert.equal(adminMessages.data.at(-1).text, 'Live update test')
+    } finally {
+      await reader.cancel()
+      controller.abort()
+    }
+  }, { store })
 })
 
 test('logout invalidates the session token', async () => {
@@ -757,6 +958,11 @@ test('password recovery does not reveal accounts when email delivery fails', asy
 })
 
 test('OAuth uses state and PKCE then exchanges a short-lived code for a session', async () => {
+  const store = new MemoryStore()
+  await import('../controllers/auth-controller.mjs').then(({ seedAdminAccount }) =>
+    seedAdminAccount(store, { email: 'oauth-admin@example.com', password: 'oauth-admin-password' }),
+  )
+  const adminId = (await store.read('users')).find((user) => user.email === 'oauth-admin@example.com').id
   const fetchImpl = async (url, options) => {
     if (url === 'https://oauth2.googleapis.com/token') {
       const body = new URLSearchParams(options.body)
@@ -812,6 +1018,18 @@ test('OAuth uses state and PKCE then exchanges a short-lived code for a session'
     })
     const dashboard = await jsonRequest(origin, '/api/dashboard', { token: exchange.data.token })
     assert.equal(dashboard.response.status, 200)
+    assert.equal('databaseAnalysis' in dashboard.data, false)
+    const userConversations = await jsonRequest(origin, '/api/conversations', { token: exchange.data.token })
+    assert.equal(userConversations.data.length, 1)
+    assert.equal(userConversations.data[0].id, `admin-${adminId}`)
+
+    const adminLogin = await jsonRequest(origin, '/api/auth/login', {
+      method: 'POST',
+      body: { email: 'oauth-admin@example.com', password: 'oauth-admin-password' },
+    })
+    const adminConversations = await jsonRequest(origin, '/api/conversations', { token: adminLogin.data.token })
+    const oauthLoginConversation = adminConversations.data.find((item) => item.id === `login-${exchange.data.user.id}`)
+    assert.ok(oauthLoginConversation)
 
     const reused = await jsonRequest(origin, '/api/auth/oauth/exchange', {
       method: 'POST',
@@ -828,6 +1046,7 @@ test('OAuth uses state and PKCE then exchanges a short-lived code for a session'
     },
     frontendBaseUrl: 'https://frontend.example.test',
     fetchImpl,
+    store,
   })
 })
 
@@ -894,8 +1113,10 @@ test('admin endpoints require an allow-listed account', async () => {
       method: 'POST',
       body: { name: 'Admin User', email: 'admin@example.com', password: 'long-enough-password' },
     })
+    assert.equal(admin.data.user.role, 'admin')
     const summary = await jsonRequest(origin, '/api/admin/summary', { token: admin.data.token })
     assert.equal(summary.response.status, 200)
+    assert.equal('databaseAnalysis' in summary.data, false)
 
     const listing = new FormData()
     listing.set('name', 'Needs Review')
@@ -950,10 +1171,38 @@ test('JSON store preserves records after reopening', async () => {
   }
 })
 
-test('JSON migration removes previously seeded demo wallet balances only once', async () => {
+test('JSON migration removes seeded demo conversations and wallet balances only once', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), `web-solutions-wallet-migration-${randomUUID()}-`))
   const filePath = path.join(directory, 'store.json')
   const legacyData = structuredClone(seedData)
+  legacyData.templates[0].image = 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRiVnqj5uTM78r_5u3Q0JoQLH9yRnERxcwDHpyzlKcKjkZh8rZBwhXNeak&s=10'
+  const legacyConversation = {
+    id: 'legacy-conversation',
+    ownerId: 'legacy-user',
+    name: 'Legacy test conversation',
+    messages: [],
+  }
+  legacyData.conversations.push(
+    legacyConversation,
+    ...['Emily Chen', 'Mark Davis', 'Samuel Jones', 'Jane Brooks'].map((name) => ({
+      id: name.toLowerCase().replaceAll(' ', '-'),
+      ownerId: 'legacy-user',
+      name,
+      messages: [],
+    })),
+  )
+  legacyConversation.messages.push(
+    { id: 'legacy-empty', from: 'them', text: '', time: '10:00 AM' },
+    { id: 'legacy-whitespace', from: 'them', text: ' \t ', time: '10:00 AM' },
+    { id: 'legacy-null', from: 'them', text: null, time: '10:00 AM' },
+    {
+      id: 'legacy-attachment',
+      from: 'them',
+      text: null,
+      time: '10:00 AM',
+      attachment: { id: 'attachment-id', name: 'brief.pdf', size: 12, fileName: 'brief.pdf' },
+    },
+  )
   legacyData.users.push({ id: 'legacy-user', email: 'legacy@example.com' })
   legacyData.wallets['legacy-user'] = { balance: 20350, totalEarnings: 26560, totalWithdrawn: 103500 }
   legacyData.transactions.push({
@@ -966,6 +1215,16 @@ test('JSON migration removes previously seeded demo wallet balances only once', 
   try {
     await writeFile(filePath, JSON.stringify(legacyData), 'utf8')
     const migratedStore = await JsonStore.open(filePath)
+    const migratedTemplates = await migratedStore.read('templates')
+    assert.equal(migratedTemplates.find((item) => item.id === 'luxury-watches').image, '/images/tpl-watches.png')
+    const migratedConversations = await migratedStore.read('conversations')
+    assert.deepEqual(migratedConversations.map((item) => item.name), ['Legacy test conversation'])
+    const migratedMessages = migratedConversations.find((item) => item.id === 'legacy-conversation').messages
+    assert.deepEqual(
+      migratedMessages.filter((message) => message.id.startsWith('legacy-')).map((message) => message.id),
+      ['legacy-attachment'],
+    )
+    assert.equal(migratedMessages.find((message) => message.id === 'legacy-attachment').text, '')
     assert.deepEqual((await migratedStore.read('wallets'))['legacy-user'], {
       balance: 0,
       totalEarnings: 0,
