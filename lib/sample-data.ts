@@ -22,7 +22,7 @@ export const sampleTemplates: Template[] = [
     rating: 4.8,
     reviews: 120,
     image: '/images/tpl-watches.png',
-    seller: 'Emily Chen',
+    seller: 'Gagan G sonar',
     description:
       'Modern and responsive eCommerce template for your luxury watch brands. Fully customizable and comes with 10+ pages.',
   },
@@ -35,7 +35,7 @@ export const sampleTemplates: Template[] = [
     rating: 4.7,
     reviews: 86,
     image: '/images/tpl-food.png',
-    seller: 'Mark Davis',
+    seller: 'Hemanth ',
     description: 'Fresh, clean storefront template for organic grocery and farm-to-table brands.',
   },
   {
@@ -47,7 +47,7 @@ export const sampleTemplates: Template[] = [
     rating: 4.6,
     reviews: 64,
     image: '/images/tpl-crafts.png',
-    seller: 'Jane Brooks',
+    seller: 'Harshith',
     description: 'Warm, artisan-focused shop template for handmade goods and craft makers.',
   },
   {
@@ -59,7 +59,7 @@ export const sampleTemplates: Template[] = [
     rating: 4.9,
     reviews: 142,
     image: '/images/tpl-tech.png',
-    seller: 'Samuel Jones',
+    seller: 'Abhishek',
     description: 'Sleek dark template for premium gadgets and consumer electronics stores.',
   },
   {
@@ -71,7 +71,7 @@ export const sampleTemplates: Template[] = [
     rating: 4.5,
     reviews: 51,
     image: '/images/tpl-foodie.png',
-    seller: 'Emily Chen',
+    seller: 'Gagan G sonar',
     description: 'Free portfolio template for chefs, food bloggers and photographers.',
   },
   {
@@ -83,7 +83,7 @@ export const sampleTemplates: Template[] = [
     rating: 4.4,
     reviews: 38,
     image: '/images/tpl-fitness.png',
-    seller: 'Mark Davis',
+    seller: 'Hemanth ',
     description: 'Free bold landing page for gyms, personal trainers and fitness studios.',
   },
 ]
@@ -112,8 +112,8 @@ export type Freelancer = {
 
 export const sampleFreelancers: Freelancer[] = [
   {
-    id: 'emily-chen',
-    name: 'Emily Chen',
+    id: 'Gagan G sonar',
+    name: 'Gagan G sonar',
     role: 'Full-Stack Developer',
     rate: 6000,
     rating: 4.9,
@@ -123,8 +123,8 @@ export const sampleFreelancers: Freelancer[] = [
     location: 'Toronto, Canada',
   },
   {
-    id: 'mark-davis',
-    name: 'Mark Davis',
+    id: 'Hemanth',
+    name: 'Hemanth ',
     role: 'Frontend Developer',
     rate: 4500,
     rating: 4.8,
@@ -134,8 +134,8 @@ export const sampleFreelancers: Freelancer[] = [
     location: 'Austin, USA',
   },
   {
-    id: 'samuel-jones',
-    name: 'Samuel Jones',
+    id: 'Abhishek',
+    name: 'Abhishek',
     role: 'Mobile Developer',
     rate: 5000,
     rating: 4.7,
@@ -145,8 +145,8 @@ export const sampleFreelancers: Freelancer[] = [
     location: 'London, UK',
   },
   {
-    id: 'jane-brooks',
-    name: 'Jane Brooks',
+    id: 'Harshith',
+    name: 'Harshith',
     role: 'UI/UX Designer',
     rate: 4000,
     rating: 4.9,
@@ -205,7 +205,7 @@ export type Transaction = {
 export const sampleTransactions: Transaction[] = [
   { id: 't1', type: 'Template Sale', description: 'Luxury Watches Template', amount: 1599, date: 'Apr 27, 2026' },
   { id: 't2', type: 'Platform Fee', description: 'Platform Fee (10%)', amount: -159.9, date: 'Apr 27, 2026' },
-  { id: 't3', type: 'Commission', description: 'Freelance project — Emily Chen', amount: 10000, date: 'Apr 26, 2026' },
+  { id: 't3', type: 'Commission', description: 'Freelance project — Gagan G sonar', amount: 10000, date: 'Apr 26, 2026' },
   { id: 't4', type: 'Withdrawal', description: 'Bank withdrawal', amount: -4000, date: 'Apr 25, 2026' },
   { id: 't5', type: 'Template Sale', description: 'Organic Food Template', amount: 1599, date: 'Apr 24, 2026' },
   { id: 't6', type: 'Template Sale', description: 'Handmade Crafts Template', amount: 1599, date: 'Apr 23, 2026' },
@@ -220,10 +220,10 @@ export type Order = {
 }
 
 export const sampleOrders: Order[] = [
-  { id: '#7231', customer: 'Samuel Jones', item: 'High-End Tech', amount: 2499, status: 'Completed' },
-  { id: '#7230', customer: 'Mark Davis', item: 'Handmade Crafts', amount: 1599, status: 'Completed' },
-  { id: '#7229', customer: 'Emily Chen', item: 'Organic Food', amount: 1599, status: 'Pending' },
-  { id: '#7228', customer: 'Jane Brooks', item: 'Luxury Watches', amount: 1599, status: 'Completed' },
+  { id: '#7231', customer: 'Abhishek', item: 'High-End Tech', amount: 2499, status: 'Completed' },
+  { id: '#7230', customer: 'Hemanth ', item: 'Handmade Crafts', amount: 1599, status: 'Completed' },
+  { id: '#7229', customer: 'Gagan G sonar', item: 'Organic Food', amount: 1599, status: 'Pending' },
+  { id: '#7228', customer: 'Harshith', item: 'Luxury Watches', amount: 1599, status: 'Completed' },
   { id: '#7227', customer: 'Abhilash S A', item: 'Fitness', amount: 0, status: 'Refunded' },
 ]
 

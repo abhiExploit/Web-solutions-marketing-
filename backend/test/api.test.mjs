@@ -68,8 +68,8 @@ test('health and catalog endpoints return seeded data and validate filters', asy
     assert.equal(invalidFilter.response.status, 400)
     assert.equal(invalidFilter.data.error.code, 'INVALID_INPUT')
 
-    const freelancer = await jsonRequest(origin, '/api/freelancers/emily-chen')
-    assert.equal(freelancer.data.name, 'Emily Chen')
+    const freelancer = await jsonRequest(origin, '/api/freelancers/Gagan G sonar')
+    assert.equal(freelancer.data.name, 'Gagan G sonar')
   })
 })
 
@@ -262,7 +262,7 @@ test('successful logins create a message in each admin inbox', async () => {
     await store.transact((data) => data.conversations.push({
       id: 'legacy-freelancer-chat',
       ownerId: signup.data.user.id,
-      name: 'Jane Brooks',
+      name: 'Harshith',
       messages: [{ id: 'legacy-message', from: 'them', text: 'Old direct chat', time: '10:00 AM' }],
     }))
 
@@ -386,13 +386,13 @@ test('orders and seller templates validate input and persist records', async () 
     const hire = await jsonRequest(origin, '/api/orders', {
       method: 'POST',
       token,
-      body: { freelancerId: 'emily-chen', hours: 2, paymentMethod: 'card' },
+      body: { freelancerId: 'Gagan G sonar', hours: 2, paymentMethod: 'card' },
     })
     assert.equal(hire.response.status, 201)
     assert.equal(hire.data.order.amount, 13200)
     assert.equal(hire.data.order.status, 'Pending')
     const savedOrder = await jsonRequest(origin, `/api/orders/${encodeURIComponent(hire.data.order.id)}`, { token })
-    assert.equal(savedOrder.data.freelancerId, 'emily-chen')
+    assert.equal(savedOrder.data.freelancerId, 'Gagan G sonar')
 
     const wallet = await jsonRequest(origin, '/api/seller/wallet', { token })
     assert.equal(wallet.data.balance, 0)
@@ -468,7 +468,7 @@ test('messages are authenticated and validate message content', async () => {
     const freelancerChat = await jsonRequest(origin, '/api/conversations', {
       method: 'POST',
       token: signup.data.token,
-      body: { freelancerId: 'emily-chen' },
+      body: { freelancerId: 'Gagan G sonar' },
     })
     assert.equal(freelancerChat.response.status, 403)
     assert.equal(freelancerChat.data.error.code, 'ADMIN_CHAT_ONLY')
@@ -529,7 +529,7 @@ test('messages are authenticated and validate message content', async () => {
     const janeChat = await jsonRequest(origin, '/api/conversations', {
       method: 'POST',
       token: signup.data.token,
-      body: { freelancerId: 'jane-brooks' },
+      body: { freelancerId: 'Harshith' },
     })
     assert.equal(janeChat.response.status, 403)
 
@@ -1184,7 +1184,7 @@ test('JSON migration removes seeded demo conversations and wallet balances only 
   }
   legacyData.conversations.push(
     legacyConversation,
-    ...['Emily Chen', 'Mark Davis', 'Samuel Jones', 'Jane Brooks'].map((name) => ({
+    ...['Gagan G sonar', 'Hemanth ', 'Abhishek', 'Harshith'].map((name) => ({
       id: name.toLowerCase().replaceAll(' ', '-'),
       ownerId: 'legacy-user',
       name,

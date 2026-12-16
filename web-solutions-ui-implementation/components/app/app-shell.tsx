@@ -37,7 +37,7 @@ const navByRole: Record<'user' | 'seller' | 'admin', NavItem[]> = {
     { href: '/order-confirmation', label: 'My Purchases', icon: ShoppingBag },
     { href: '/messages', label: 'Messages', icon: MessageSquare },
     { href: '/seller/wallet', label: 'Wallet', icon: Wallet },
-    { href: '/freelancers/emily-chen', label: 'Profile', icon: User },
+    { href: '/freelancers/Gagan G sonar', label: 'Profile', icon: User },
   ],
   seller: [
     { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -45,7 +45,7 @@ const navByRole: Record<'user' | 'seller' | 'admin', NavItem[]> = {
     { href: '/seller/templates', label: 'My Templates', icon: LayoutTemplate },
     { href: '/seller/wallet', label: 'Earnings', icon: Wallet },
     { href: '/messages', label: 'Messages', icon: MessageSquare },
-    { href: '/freelancers/emily-chen', label: 'Profile', icon: User },
+    { href: '/freelancers/Gagan G sonar', label: 'Profile', icon: User },
     { href: '/admin', label: 'Settings', icon: Settings },
   ],
   admin: [

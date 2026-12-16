@@ -9,7 +9,7 @@ function copy(value) {
 }
 
 const LEGACY_LUXURY_WATCHES_IMAGE = 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRiVnqj5uTM78r_5u3Q0JoQLH9yRnERxcwDHpyzlKcKjkZh8rZBwhXNeak&s=10'
-const DEMO_CONVERSATION_NAMES = new Set(['Emily Chen', 'Mark Davis', 'Samuel Jones', 'Jane Brooks'])
+const DEMO_CONVERSATION_NAMES = new Set(['Gagan G sonar', 'Hemanth ', 'Abhishek', 'Harshith'])
 
 export function migrateData(saved, initialData = seedData) {
   const resetDemoWallets = saved.walletSchemaVersion !== 1
