@@ -22,7 +22,7 @@ export const sampleTemplates: Template[] = [
     rating: 4.8,
     reviews: 120,
     image: '/images/tpl-watches.png',
-    seller: 'Gagan G sonar',
+    seller: 'Gagan G Sonar',
     description:
       'Modern and responsive eCommerce template for your luxury watch brands. Fully customizable and comes with 10+ pages.',
   },
@@ -71,7 +71,7 @@ export const sampleTemplates: Template[] = [
     rating: 4.5,
     reviews: 51,
     image: '/images/tpl-foodie.png',
-    seller: 'Gagan G sonar',
+    seller: 'Gagan G Sonar',
     description: 'Free portfolio template for chefs, food bloggers and photographers.',
   },
   {
@@ -112,8 +112,8 @@ export type Freelancer = {
 
 export const sampleFreelancers: Freelancer[] = [
   {
-    id: 'Gagan G sonar',
-    name: 'Gagan G sonar',
+    id: 'Gagan G Sonar',
+    name: 'Gagan G Sonar',
     role: 'Full-Stack Developer',
     rate: 6000,
     rating: 4.9,
@@ -205,7 +205,7 @@ export type Transaction = {
 export const sampleTransactions: Transaction[] = [
   { id: 't1', type: 'Template Sale', description: 'Luxury Watches Template', amount: 1599, date: 'Apr 27, 2026' },
   { id: 't2', type: 'Platform Fee', description: 'Platform Fee (10%)', amount: -159.9, date: 'Apr 27, 2026' },
-  { id: 't3', type: 'Commission', description: 'Freelance project — Gagan G sonar', amount: 10000, date: 'Apr 26, 2026' },
+  { id: 't3', type: 'Commission', description: 'Freelance project — Gagan G Sonar', amount: 10000, date: 'Apr 26, 2026' },
   { id: 't4', type: 'Withdrawal', description: 'Bank withdrawal', amount: -4000, date: 'Apr 25, 2026' },
   { id: 't5', type: 'Template Sale', description: 'Organic Food Template', amount: 1599, date: 'Apr 24, 2026' },
   { id: 't6', type: 'Template Sale', description: 'Handmade Crafts Template', amount: 1599, date: 'Apr 23, 2026' },
@@ -222,7 +222,7 @@ export type Order = {
 export const sampleOrders: Order[] = [
   { id: '#7231', customer: 'Abhishek', item: 'High-End Tech', amount: 2499, status: 'Completed' },
   { id: '#7230', customer: 'Hemanth ', item: 'Handmade Crafts', amount: 1599, status: 'Completed' },
-  { id: '#7229', customer: 'Gagan G sonar', item: 'Organic Food', amount: 1599, status: 'Pending' },
+  { id: '#7229', customer: 'Gagan G Sonar', item: 'Organic Food', amount: 1599, status: 'Pending' },
   { id: '#7228', customer: 'Harshith', item: 'Luxury Watches', amount: 1599, status: 'Completed' },
   { id: '#7227', customer: 'Abhilash S A', item: 'Fitness', amount: 0, status: 'Refunded' },
 ]

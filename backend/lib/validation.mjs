@@ -35,7 +35,7 @@ export function positiveAmount(value, field = 'amount', { allowZero = false } = 
 }
 
 export function routeId(value, field = 'id') {
-  if (typeof value !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(value)) {
+  if (typeof value !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9 _-]{0,79}$/.test(value)) {
     throw invalid(`${field} is invalid.`)
   }
   return value

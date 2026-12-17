@@ -4,7 +4,8 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
-import { AuthField, SocialButtons } from '@/components/auth/auth-layout'
+import { AuthField } from '@/components/auth/auth-layout'
+import { SocialButtons } from '@/components/auth/social-buttons'
 
 export function SignupForm() {
   const router = useRouter()

@@ -68,8 +68,8 @@ test('health and catalog endpoints return seeded data and validate filters', asy
     assert.equal(invalidFilter.response.status, 400)
     assert.equal(invalidFilter.data.error.code, 'INVALID_INPUT')
 
-    const freelancer = await jsonRequest(origin, '/api/freelancers/Gagan G sonar')
-    assert.equal(freelancer.data.name, 'Gagan G sonar')
+    const freelancer = await jsonRequest(origin, '/api/freelancers/Gagan G Sonar')
+    assert.equal(freelancer.data.name, 'Gagan G Sonar')
   })
 })
 
@@ -386,13 +386,13 @@ test('orders and seller templates validate input and persist records', async () 
     const hire = await jsonRequest(origin, '/api/orders', {
       method: 'POST',
       token,
-      body: { freelancerId: 'Gagan G sonar', hours: 2, paymentMethod: 'card' },
+      body: { freelancerId: 'Gagan G Sonar', hours: 2, paymentMethod: 'card' },
     })
     assert.equal(hire.response.status, 201)
     assert.equal(hire.data.order.amount, 13200)
     assert.equal(hire.data.order.status, 'Pending')
     const savedOrder = await jsonRequest(origin, `/api/orders/${encodeURIComponent(hire.data.order.id)}`, { token })
-    assert.equal(savedOrder.data.freelancerId, 'Gagan G sonar')
+    assert.equal(savedOrder.data.freelancerId, 'Gagan G Sonar')
 
     const wallet = await jsonRequest(origin, '/api/seller/wallet', { token })
     assert.equal(wallet.data.balance, 0)
@@ -468,7 +468,7 @@ test('messages are authenticated and validate message content', async () => {
     const freelancerChat = await jsonRequest(origin, '/api/conversations', {
       method: 'POST',
       token: signup.data.token,
-      body: { freelancerId: 'Gagan G sonar' },
+      body: { freelancerId: 'Gagan G Sonar' },
     })
     assert.equal(freelancerChat.response.status, 403)
     assert.equal(freelancerChat.data.error.code, 'ADMIN_CHAT_ONLY')
@@ -1184,7 +1184,7 @@ test('JSON migration removes seeded demo conversations and wallet balances only 
   }
   legacyData.conversations.push(
     legacyConversation,
-    ...['Gagan G sonar', 'Hemanth ', 'Abhishek', 'Harshith'].map((name) => ({
+    ...['Gagan G Sonar', 'Hemanth ', 'Abhishek', 'Harshith'].map((name) => ({
       id: name.toLowerCase().replaceAll(' ', '-'),
       ownerId: 'legacy-user',
       name,
