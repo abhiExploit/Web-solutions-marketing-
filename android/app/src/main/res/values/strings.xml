@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">WebSolutions</string>
+    <string name="title_activity_main">WebSolutions</string>
+    <string name="package_name">com.websolutions.app</string>
+    <string name="custom_url_scheme">com.websolutions.app</string>
+</resources>

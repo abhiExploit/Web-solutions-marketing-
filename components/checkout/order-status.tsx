@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { Check, Clock, Download } from 'lucide-react'
-import { apiDownload, apiRequest } from '@/lib/api-client'
+import { apiDownload, apiRequest, streamServerEvents } from '@/lib/api-client'
 import { formatINR } from '@/lib/sample-data'
 
 type Order = {
@@ -31,12 +31,20 @@ export function OrderStatus() {
     }
     const orderId = id
     let active = true
+    const controller = new AbortController()
+    let retryTimer: number | undefined
+
+    async function fetchOrder() {
+      const current = await apiRequest<Order>(`/orders/${encodeURIComponent(orderId)}`)
+      if (active) setOrder(current)
+      return current
+    }
+
     async function loadOrder() {
       try {
         for (let attempt = 0; attempt < (sessionId ? 8 : 1); attempt += 1) {
-          const current = await apiRequest<Order>(`/orders/${encodeURIComponent(orderId)}`)
+          const current = await fetchOrder()
           if (!active) return
-          setOrder(current)
           if (!sessionId || current.status === 'Completed' || attempt === 7) return
           await new Promise((resolve) => window.setTimeout(resolve, 1500))
         }
@@ -44,8 +52,35 @@ export function OrderStatus() {
         if (active) setError(reason instanceof Error ? reason.message : 'Could not load order.')
       }
     }
+
+    async function connect() {
+      while (active) {
+        try {
+          await streamServerEvents((event) => {
+            if (event.type === 'order_paid' && event.orderId === orderId) {
+              void fetchOrder().catch((reason: unknown) => {
+                if (active) setError(reason instanceof Error ? reason.message : 'Could not refresh the payment status.')
+              })
+            }
+          }, controller.signal)
+          if (active) throw new Error('The payment update connection closed.')
+        } catch (reason) {
+          if (!active) return
+          console.error('Live payment updates disconnected.', reason)
+          await new Promise<void>((resolve) => {
+            retryTimer = window.setTimeout(resolve, 2000)
+          })
+        }
+      }
+    }
+
     void loadOrder()
-    return () => { active = false }
+    void connect()
+    return () => {
+      active = false
+      controller.abort()
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer)
+    }
   }, [])
 
   async function download() {

@@ -46,6 +46,7 @@ export function setAuthUser(user: AuthUser | null) {
 export type ServerEvent = {
   type: string
   conversationId?: string
+  orderId?: string
   message?: {
     id: string
     from: 'me' | 'them'

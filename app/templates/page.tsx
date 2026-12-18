@@ -1,16 +1,12 @@
-import { SiteHeader } from '@/components/site/site-header'
-import { TemplatesMarketplace } from '@/components/templates/templates-marketplace'
+import { Suspense } from 'react'
+import { TemplatesPageContent } from '@/components/templates/templates-page-content'
 
 export const metadata = { title: 'Website Templates — WebSolutions' }
 
-export default async function TemplatesPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
-  const { q } = await searchParams
+export default function TemplatesPage() {
   return (
-    <>
-      <SiteHeader tone="light" />
-      <main>
-        <TemplatesMarketplace initialQuery={q ?? ''} />
-      </main>
-    </>
+    <Suspense fallback={<p className="p-8 text-sm text-muted-foreground">Loading templates…</p>}>
+      <TemplatesPageContent />
+    </Suspense>
   )
 }
