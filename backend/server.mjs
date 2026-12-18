@@ -20,6 +20,7 @@ const frontendOrigins = frontendOriginSetting
 const dataFile = process.env.DATA_FILE ?? './backend/data/marketplace.json'
 const uploadDir = process.env.UPLOAD_DIR ?? './backend/data/uploads'
 const uploadPublicUrl = process.env.UPLOADS_PUBLIC_URL ?? 'http://localhost:4000/uploads/previews'
+const avatarPublicUrl = process.env.AVATARS_PUBLIC_URL ?? new URL('/uploads/avatars', uploadPublicUrl).toString()
 const databaseUrl = process.env.DATABASE_URL
 const frontendBaseUrl = process.env.FRONTEND_BASE_URL ?? 'http://localhost:3000'
 const oauthCallbackBaseUrl = process.env.OAUTH_CALLBACK_BASE_URL ?? 'http://localhost:4000/api/auth/oauth'
@@ -34,6 +35,9 @@ if (production && frontendOrigins.some((origin) => new URL(origin).protocol !== 
 }
 if (production && new URL(process.env.UPLOADS_PUBLIC_URL).protocol !== 'https:') {
   throw new Error('UPLOADS_PUBLIC_URL must use HTTPS in production.')
+}
+if (production && new URL(avatarPublicUrl).protocol !== 'https:') {
+  throw new Error('AVATARS_PUBLIC_URL must use HTTPS in production.')
 }
 for (const provider of ['GOOGLE', 'GITHUB']) {
   const clientId = process.env[`${provider}_OAUTH_CLIENT_ID`]
@@ -91,6 +95,7 @@ const app = createApp({
   frontendOrigins,
   uploadDir,
   uploadPublicUrl,
+  avatarPublicUrl,
   paymentService,
   emailService,
   passwordResetBaseUrl: process.env.PASSWORD_RESET_BASE_URL,

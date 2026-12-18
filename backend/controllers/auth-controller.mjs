@@ -1,4 +1,6 @@
 import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
+import { mkdir, unlink, writeFile } from 'node:fs/promises'
+import path from 'node:path'
 import { promisify } from 'node:util'
 import bcrypt from 'bcryptjs'
 import { HttpError, invalid, notFound } from '../lib/http-error.mjs'
@@ -187,6 +189,8 @@ export function createAuthController(store, {
   oauthConfig = {},
   frontendBaseUrl = process.env.FRONTEND_BASE_URL ?? 'http://localhost:3000',
   fetchImpl = fetch,
+  uploadDir,
+  avatarPublicUrl,
 } = {}) {
   return {
     signup: async (req, res) => {
@@ -476,7 +480,7 @@ export function createAuthController(store, {
       const bio = requiredString(body.bio, 'bio', { min: 0, max: 500 })
       const location = requiredString(body.location, 'location', { min: 0, max: 120 })
       const website = profileUrl(body.website, 'website')
-      const avatarUrl = profileUrl(body.avatarUrl, 'avatarUrl')
+      const avatarUrl = profileAvatarUrl(body.avatarUrl, 'avatarUrl', avatarPublicUrl)
       const profile = await store.transact((data) => {
         const user = data.users.find((item) => item.id === req.user.id)
         if (!user) throw notFound('User not found.')
@@ -490,6 +494,52 @@ export function createAuthController(store, {
         return record
       })
       res.json(profile)
+    },
+
+    uploadAvatar: async (req, res) => {
+      const file = req.file
+      if (!file) throw invalid('avatar is required.')
+      const extension = {
+        'image/png': 'png',
+        'image/jpeg': 'jpg',
+        'image/webp': 'webp',
+      }[file.mimetype]
+      if (!extension) throw invalid('avatar must be a PNG, JPEG, or WebP image.')
+      if (!uploadDir || !avatarPublicUrl) {
+        throw new HttpError(503, 'UPLOAD_UNAVAILABLE', 'Profile photo uploads are not configured.')
+      }
+
+      const filename = `${randomUUID()}.${extension}`
+      const avatarPath = path.join(uploadDir, 'avatars', filename)
+      let wroteFile = false
+      try {
+        await mkdir(path.dirname(avatarPath), { recursive: true })
+        await writeFile(avatarPath, file.buffer, { flag: 'wx' })
+        wroteFile = true
+        const avatarUrl = `${avatarPublicUrl.replace(/\/$/, '')}/${filename}`
+        const profile = await store.transact((data) => {
+          const user = data.users.find((item) => item.id === req.user.id)
+          if (!user) throw notFound('User not found.')
+          let record = data.profiles.find((item) => item.userId === user.id)
+          if (!record) {
+            record = profileDefaults(user)
+            data.profiles.push(record)
+          }
+          record.avatarUrl = avatarUrl
+          record.updatedAt = new Date().toISOString()
+          return record
+        })
+        res.json(profile)
+      } catch (error) {
+        if (wroteFile) {
+          try {
+            await unlink(avatarPath)
+          } catch (cleanupError) {
+            console.error('Could not remove a failed profile photo upload.', cleanupError)
+          }
+        }
+        throw error
+      }
     },
 
     updatePreferences: async (req, res) => {
@@ -668,6 +718,28 @@ function profileUrl(value, field) {
     throw invalid(`${field} must be a valid HTTPS URL without embedded credentials.`)
   }
   return url.toString()
+}
+
+function profileAvatarUrl(value, field, avatarPublicUrl) {
+  const text = requiredString(value, field, { min: 0, max: 2048 })
+  if (!text) return ''
+  if (avatarPublicUrl) {
+    try {
+      const uploadBase = new URL(avatarPublicUrl)
+      const candidate = new URL(text)
+      if (
+        candidate.origin === uploadBase.origin &&
+        candidate.pathname.startsWith(`${uploadBase.pathname.replace(/\/$/, '')}/`) &&
+        !candidate.username &&
+        !candidate.password
+      ) {
+        return candidate.toString()
+      }
+    } catch {
+      // Fall through to the standard HTTPS URL validation.
+    }
+  }
+  return profileUrl(text, field)
 }
 
 function preferenceObject(value, field, expectedFields) {

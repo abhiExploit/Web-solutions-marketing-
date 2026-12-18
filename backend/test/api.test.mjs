@@ -172,6 +172,42 @@ test('profiles, preferences, cookie sessions, and CSRF protection work together'
     assert.equal(savedProfile.data.name, 'Updated Profile')
     assert.equal(savedProfile.data.email, 'profile@example.com')
 
+    const photo = new FormData()
+    photo.set('avatar', new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], { type: 'image/png' }), 'avatar.png')
+    const uploadedPhoto = await jsonRequest(origin, '/api/auth/profile/avatar', {
+      method: 'POST',
+      headers,
+      body: photo,
+    })
+    assert.equal(uploadedPhoto.response.status, 200)
+    assert.match(uploadedPhoto.data.avatarUrl, /\/uploads\/avatars\/.+\.png$/)
+    const avatarResponse = await fetch(`${origin}${new URL(uploadedPhoto.data.avatarUrl).pathname}`)
+    assert.equal(avatarResponse.status, 200)
+
+    const profileWithUploadedPhoto = await jsonRequest(origin, '/api/auth/profile', {
+      method: 'PATCH',
+      headers,
+      body: {
+        name: 'Updated Profile',
+        bio: 'A short profile.',
+        location: 'Toronto',
+        website: 'https://example.test/',
+        avatarUrl: uploadedPhoto.data.avatarUrl,
+      },
+    })
+    assert.equal(profileWithUploadedPhoto.response.status, 200)
+    assert.equal(profileWithUploadedPhoto.data.avatarUrl, uploadedPhoto.data.avatarUrl)
+
+    const invalidPhoto = new FormData()
+    invalidPhoto.set('avatar', new Blob(['not an image'], { type: 'text/plain' }), 'avatar.txt')
+    const rejectedPhoto = await jsonRequest(origin, '/api/auth/profile/avatar', {
+      method: 'POST',
+      headers,
+      body: invalidPhoto,
+    })
+    assert.equal(rejectedPhoto.response.status, 400)
+    assert.equal(rejectedPhoto.data.error.code, 'INVALID_FILE')
+
     const preferences = await jsonRequest(origin, '/api/auth/preferences', {
       method: 'PATCH',
       headers,

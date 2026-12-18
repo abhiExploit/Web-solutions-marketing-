@@ -3,7 +3,7 @@ const TOKEN_KEY = 'websolutions-token'
 const USER_KEY = 'websolutions-user'
 let csrfToken: string | null = null
 
-export type AuthUser = { name: string; email: string; role?: 'user' | 'admin' }
+export type AuthUser = { name: string; email: string; avatarUrl?: string; role?: 'user' | 'admin' }
 
 export function apiUrl(path: string) {
   return `${API_BASE_URL}${path}`

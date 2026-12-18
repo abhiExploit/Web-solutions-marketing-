@@ -13,6 +13,7 @@ const route = (handler) => (req, res, next) => Promise.resolve(handler(req, res,
 export function createApiRouter(store, {
   uploadDir,
   uploadPublicUrl,
+  avatarPublicUrl,
   paymentService,
   emailService,
   passwordResetBaseUrl,
@@ -28,6 +29,8 @@ export function createApiRouter(store, {
     oauthConfig,
     frontendBaseUrl,
     fetchImpl,
+    uploadDir,
+    avatarPublicUrl,
   })
   const catalog = createCatalogController(store)
   const market = createMarketController(store, { uploadDir, uploadPublicUrl, paymentService, emailService, frontendBaseUrl })
@@ -97,6 +100,23 @@ export function createApiRouter(store, {
       callback(null, true)
     },
   })
+  const avatar = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+    fileFilter: (_req, file, callback) => {
+      const extension = file.originalname.toLowerCase()
+      const valid = (
+        file.fieldname === 'avatar' &&
+        /\.(png|jpe?g|webp)$/.test(extension) &&
+        ['image/png', 'image/jpeg', 'image/webp'].includes(file.mimetype)
+      )
+      if (!valid) {
+        callback(new HttpError(400, 'INVALID_FILE', 'Upload a PNG, JPEG, or WebP image no larger than 5MB.'))
+        return
+      }
+      callback(null, true)
+    },
+  })
 
   router.post('/payments/stripe/webhook', route(market.stripeWebhook))
   router.use(apiLimiter)
@@ -136,6 +156,7 @@ export function createApiRouter(store, {
   router.patch('/auth/me', authenticated, route(auth.updateMe))
   router.get('/auth/profile', authenticated, route(auth.profile))
   router.patch('/auth/profile', authenticated, route(auth.updateProfile))
+  router.post('/auth/profile/avatar', authenticated, uploadLimiter, avatar.single('avatar'), route(auth.uploadAvatar))
   router.patch('/auth/preferences', authenticated, route(auth.updatePreferences))
   router.post('/auth/me/change-password', authenticated, authLimiter, route(auth.changePassword))
   router.delete('/auth/me', authenticated, route(auth.deleteMe))

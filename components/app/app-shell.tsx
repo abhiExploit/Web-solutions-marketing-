@@ -55,9 +55,9 @@ const navByRole: Record<'user' | 'seller' | 'admin', NavItem[]> = {
     { href: '/admin#users', label: 'Users', icon: Users },
     { href: '/templates', label: 'Templates', icon: LayoutTemplate },
     { href: '/freelancers', label: 'Freelancers', icon: User },
-    { href: '/admin#orders', label: 'Orders', icon: ShoppingBag },
-    { href: '/admin#reports', label: 'Reports', icon: BarChart3 },
-    { href: '/admin#pages', label: 'Pages', icon: FileText },
+    { href: '/admin/orders', label: 'Orders', icon: ShoppingBag },
+    { href: '/admin/reports', label: 'Reports', icon: BarChart3 },
+    { href: '/admin/pages', label: 'Pages', icon: FileText },
   ],
 }
 
@@ -71,14 +71,31 @@ export function AppShell({ role = 'user', children }: AppShellProps) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [userName, setUserName] = useState(currentUser.name)
+  const [userAvatar, setUserAvatar] = useState(currentUser.avatar)
   const items = navByRole[role]
   const darkSidebar = role !== 'user'
 
   useEffect(() => {
-    const updateUserName = () => setUserName(getAuthUser()?.name ?? currentUser.name)
-    updateUserName()
-    window.addEventListener('websolutions:user-updated', updateUserName)
-    return () => window.removeEventListener('websolutions:user-updated', updateUserName)
+    const updateUser = () => {
+      const user = getAuthUser()
+      setUserName(user?.name ?? currentUser.name)
+      setUserAvatar(user?.avatarUrl ?? currentUser.avatar)
+    }
+    updateUser()
+    window.addEventListener('websolutions:user-updated', updateUser)
+    const storedUser = getAuthUser()
+    if (!storedUser?.avatarUrl) {
+      apiRequest<{ name: string; email: string; avatarUrl: string }>('/auth/profile')
+        .then((profile) => {
+          setUserName(profile.name)
+          setUserAvatar(profile.avatarUrl || currentUser.avatar)
+          setAuthUser({ name: profile.name, email: profile.email, avatarUrl: profile.avatarUrl })
+        })
+        .catch((error: unknown) => {
+          console.error('Could not load the current profile image.', error)
+        })
+    }
+    return () => window.removeEventListener('websolutions:user-updated', updateUser)
   }, [])
 
   async function logout() {
@@ -179,13 +196,13 @@ export function AppShell({ role = 'user', children }: AppShellProps) {
             <Link href="/messages" aria-label="Messages" className="rounded-md p-2 text-muted-foreground hover:bg-muted">
               <MessageSquare className="size-5" />
             </Link>
-            <button type="button" aria-label="Notifications" className="relative rounded-md p-2 text-muted-foreground hover:bg-muted">
+            <Link href="/notifications" aria-label="Notifications" className="relative rounded-md p-2 text-muted-foreground hover:bg-muted">
               <Bell className="size-5" />
               <span className="absolute right-2 top-2 size-2 rounded-full bg-destructive" />
-            </button>
+            </Link>
             <div className="ml-1 flex items-center gap-2">
               <Image
-                src={currentUser.avatar || '/placeholder.svg'}
+                src={userAvatar || '/placeholder.svg'}
                 alt={userName}
                 width={36}
                 height={36}

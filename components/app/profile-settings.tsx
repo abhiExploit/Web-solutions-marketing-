@@ -1,8 +1,9 @@
 'use client'
 
+import Image from 'next/image'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { ChangeEvent, FormEvent } from 'react'
 import { PageHeading } from '@/components/shared/ui-bits'
 import { apiRequest, jsonBody, setAuthUser } from '@/lib/api-client'
 
@@ -39,6 +40,7 @@ export function ProfileSettings({ profileOnly = false }: { profileOnly?: boolean
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [uploading, setUploading] = useState(false)
 
   useEffect(() => {
     Promise.all([
@@ -74,13 +76,49 @@ export function ProfileSettings({ profileOnly = false }: { profileOnly?: boolean
         }),
       })
       setProfile((current) => ({ ...current, ...saved }))
-      setAuthUser({ name: saved.name, email: saved.email })
+      setAuthUser({ name: saved.name, email: saved.email, avatarUrl: saved.avatarUrl })
       window.dispatchEvent(new CustomEvent('websolutions:user-updated'))
       setNotice('Profile saved.')
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not save your profile.')
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function uploadPhoto(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    setError('')
+    setNotice('')
+
+    const acceptedTypes = new Set(['image/png', 'image/jpeg', 'image/webp'])
+    if (!acceptedTypes.has(file.type)) {
+      setError('Choose a PNG, JPEG, or WebP image.')
+      return
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setError('Profile photos must be no larger than 5MB.')
+      return
+    }
+
+    setUploading(true)
+    try {
+      const form = new FormData()
+      form.append('avatar', file)
+      const saved = await apiRequest<Profile>('/auth/profile/avatar', {
+        method: 'POST',
+        body: form,
+      })
+      setProfile((current) => ({ ...current, ...saved }))
+      setAuthUser({ name: saved.name, email: saved.email, avatarUrl: saved.avatarUrl })
+      window.dispatchEvent(new CustomEvent('websolutions:user-updated'))
+      setNotice('Profile photo uploaded.')
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not upload your profile photo.')
+    } finally {
+      setUploading(false)
     }
   }
 
@@ -140,6 +178,28 @@ export function ProfileSettings({ profileOnly = false }: { profileOnly?: boolean
       <section className="rounded-xl border border-border bg-card p-5">
         <h2 className="font-semibold">Profile details</h2>
         <p className="mt-1 text-sm text-muted-foreground">Signed in as {profile.email}</p>
+        <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-center">
+          <Image
+            src={profile.avatarUrl || '/placeholder.svg'}
+            alt={profile.name || 'Profile'}
+            width={96}
+            height={96}
+            className="size-24 rounded-full object-cover"
+          />
+          <div>
+            <label className="inline-flex cursor-pointer items-center rounded-lg border border-border px-4 py-2 text-sm font-semibold hover:bg-muted">
+              {uploading ? 'Uploading…' : 'Upload profile photo'}
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                disabled={uploading}
+                onChange={(event) => void uploadPhoto(event)}
+                className="sr-only"
+              />
+            </label>
+            <p className="mt-2 text-xs text-muted-foreground">PNG, JPEG, or WebP. Maximum size: 5MB.</p>
+          </div>
+        </div>
         <form className="mt-5 grid gap-4 sm:grid-cols-2" onSubmit={saveProfile}>
           <label className="grid gap-1.5 text-sm font-medium">
             Full name
