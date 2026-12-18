@@ -29,9 +29,14 @@ function normalizeMessage(message: ChatMessage): ChatMessage | null {
 
 function normalizeMessageList(messages: ChatMessage[]) {
   if (!Array.isArray(messages)) throw new Error('The server returned an invalid message list.')
+  const seenIds = new Set<string>()
   return messages
     .map(normalizeMessage)
-    .filter((message): message is ChatMessage => message !== null)
+    .filter((message): message is ChatMessage => {
+      if (!message || seenIds.has(message.id)) return false
+      seenIds.add(message.id)
+      return true
+    })
 }
 
 export function Messenger() {

@@ -19,7 +19,12 @@ export function normalizeMessage(message) {
 
 export function normalizeMessages(messages) {
   if (!Array.isArray(messages)) return []
+  const seenIds = new Set()
   return messages
     .map(normalizeMessage)
-    .filter((message) => message !== null)
+    .filter((message) => {
+      if (!message || seenIds.has(message.id)) return false
+      seenIds.add(message.id)
+      return true
+    })
 }

@@ -530,7 +530,9 @@ export function createMarketController(store, { uploadDir, uploadPublicUrl, paym
           conversation.unread = 0
           if (conversation.threadId && conversation.counterpartId) {
             const counterpart = data.conversations.find((item) =>
-              item.ownerId === conversation.counterpartId && item.threadId === conversation.threadId,
+              item.id !== conversation.id &&
+              item.ownerId === conversation.counterpartId &&
+              item.threadId === conversation.threadId,
             )
             if (counterpart) {
               const incomingMessage = { ...message, from: 'them' }
