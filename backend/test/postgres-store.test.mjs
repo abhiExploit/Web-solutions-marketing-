@@ -30,7 +30,8 @@ class FakePool {
     if (sql.includes('SELECT 1')) return { rows: [{ '?column?': 1 }] }
     if (
       sql.includes('CREATE TABLE') ||
-      sql.includes('websolutions_schema_migrations')
+      sql.includes('websolutions_schema_migrations') ||
+      sql.includes('ALTER TABLE password_reset_tokens')
     ) return { rows: [], rowCount: 0 }
     if (sql.startsWith('DELETE FROM ')) {
       if (sql.includes('password_reset_tokens')) this.resets = []
@@ -69,7 +70,12 @@ class FakePool {
       return { rows: [], rowCount: 1 }
     }
     if (sql.startsWith('INSERT INTO password_reset_tokens')) {
-      this.resets.push({ token_hash: values[0], user_id: values[1], expires_at: values[2] })
+      this.resets.push({
+        code_hash: values[0],
+        user_id: values[1],
+        expires_at: values[2],
+        attempts: values[3],
+      })
       return { rows: [], rowCount: 1 }
     }
     throw new Error(`Unexpected SQL in test: ${sql}`)

@@ -41,6 +41,9 @@ export function AuthField({
   onChange,
   autoComplete,
   trailing,
+  inputMode,
+  pattern,
+  maxLength,
 }: {
   id: string
   label: string
@@ -50,6 +53,9 @@ export function AuthField({
   onChange: (value: string) => void
   autoComplete?: string
   trailing?: React.ReactNode
+  inputMode?: 'none' | 'text' | 'decimal' | 'numeric' | 'tel' | 'search' | 'email' | 'url'
+  pattern?: string
+  maxLength?: number
 }) {
   return (
     <div className="flex flex-col gap-1.5">
@@ -65,6 +71,9 @@ export function AuthField({
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
           autoComplete={autoComplete}
+          inputMode={inputMode}
+          pattern={pattern}
+          maxLength={maxLength}
           className="h-11 w-full rounded-lg border border-input bg-white px-3 pr-10 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
         />
         {trailing && <div className="absolute right-2 top-1/2 -translate-y-1/2">{trailing}</div>}

@@ -144,12 +144,13 @@ export class PostgresStore {
     }
     if (collection === 'passwordResets') {
       const { rows } = await this.pool.query(
-        'SELECT token_hash, user_id, expires_at FROM password_reset_tokens',
+        'SELECT code_hash, user_id, expires_at, attempts FROM password_reset_tokens',
       )
       return rows.map((row) => ({
-        tokenHash: row.token_hash,
+        codeHash: row.code_hash,
         userId: row.user_id,
         expiresAt: new Date(row.expires_at).toISOString(),
+        attempts: row.attempts,
       }))
     }
     const { rows } = await this.pool.query(
@@ -263,9 +264,9 @@ export class PostgresStore {
 
     for (const reset of data.passwordResets) {
       await client.query(
-        `INSERT INTO password_reset_tokens (token_hash, user_id, expires_at)
-         VALUES ($1, $2, $3)`,
-        [reset.tokenHash, reset.userId, reset.expiresAt],
+        `INSERT INTO password_reset_tokens (code_hash, user_id, expires_at, attempts)
+         VALUES ($1, $2, $3, $4)`,
+        [reset.codeHash, reset.userId, reset.expiresAt, reset.attempts ?? 0],
       )
     }
   }

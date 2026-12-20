@@ -111,11 +111,6 @@ if (smtpPort && (!Number.isInteger(Number(smtpPort)) || Number(smtpPort) < 1 || 
   errors.push('INVALID   SMTP_PORT — must be an integer between 1 and 65535')
 }
 
-const resetBase = optional('PASSWORD_RESET_BASE_URL', 'Base URL for password-reset email links')
-if (smtpHost && isProduction && resetBase && !resetBase.startsWith('https://')) {
-  errors.push('INSECURE  PASSWORD_RESET_BASE_URL — must use https:// in production')
-}
-
 // ── OAuth ────────────────────────────────────────────────────────────────────
 for (const provider of ['GOOGLE', 'GITHUB']) {
   const clientId     = optional(`${provider}_OAUTH_CLIENT_ID`, `${provider} OAuth client ID`)

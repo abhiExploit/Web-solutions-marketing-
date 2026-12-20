@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, randomInt, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto'
 import { mkdir, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
@@ -185,7 +185,7 @@ async function getProviderIdentity(provider, config, code, verifier, fetchImpl) 
 
 export function createAuthController(store, {
   emailService = null,
-  passwordResetBaseUrl = process.env.PASSWORD_RESET_BASE_URL ?? 'http://localhost:3000/reset-password',
+  developmentEmailFallback = false,
   oauthConfig = {},
   frontendBaseUrl = process.env.FRONTEND_BASE_URL ?? 'http://localhost:3000',
   fetchImpl = fetch,
@@ -265,49 +265,70 @@ export function createAuthController(store, {
       const body = bodyObject(req.body)
       rejectUnknownFields(body, ['email'])
       const email = emailAddress(body.email)
-      if (!emailService) {
+      if (!emailService && (!developmentEmailFallback || process.env.NODE_ENV === 'production')) {
         throw new HttpError(503, 'EMAIL_UNAVAILABLE', 'Password recovery email is not configured.')
       }
       const [user] = (await store.read('users')).filter((item) => item.email === email)
       if (user) {
-        const token = randomBytes(32).toString('base64url')
-        const tokenHash = createHash('sha256').update(token).digest('hex')
+        const code = String(randomInt(100000, 1000000))
+        const codeHash = createHash('sha256').update(code).digest('hex')
         const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString()
         await store.transact((data) => {
           data.passwordResets = data.passwordResets.filter((item) => item.userId !== user.id)
-          data.passwordResets.push({ tokenHash, userId: user.id, expiresAt })
+          data.passwordResets.push({ codeHash, userId: user.id, expiresAt, attempts: 0 })
         })
-        const url = new URL(passwordResetBaseUrl)
-        url.searchParams.set('token', token)
         try {
-          await emailService.sendPasswordReset({ email: user.email, name: user.name, url: url.toString() })
+          if (emailService) {
+            await emailService.sendPasswordReset({ email: user.email, name: user.name, code })
+          } else {
+            console.info('Development password reset code generated. Configure SMTP to deliver it by email.')
+            console.info(`Development reset code for ${user.email}: ${code}`)
+          }
         } catch (error) {
           await store.transact((data) => {
-            data.passwordResets = data.passwordResets.filter((item) => item.tokenHash !== tokenHash)
+            data.passwordResets = data.passwordResets.filter((item) => item.codeHash !== codeHash)
           })
           console.error('Password recovery email delivery failed.', error)
         }
       }
-      res.status(202).json({ message: 'If the account exists, a reset link has been sent.' })
+      res.status(202).json({ message: 'If the account exists, a reset code has been sent.' })
     },
 
     resetPassword: async (req, res) => {
       const body = bodyObject(req.body)
-      rejectUnknownFields(body, ['token', 'password'])
-      const token = requiredString(body.token, 'token', { min: 32, max: 128 })
+      rejectUnknownFields(body, ['email', 'code', 'password'])
+      const email = emailAddress(body.email)
+      const code = requiredString(body.code, 'code', { min: 6, max: 6 })
       const password = requiredString(body.password, 'password', { min: 8, max: 128 })
-      const tokenHash = createHash('sha256').update(token).digest('hex')
+      if (!/^\d{6}$/.test(code)) throw invalid('code must be a six-digit number.')
+      const codeHash = createHash('sha256').update(code).digest('hex')
       const passwordHash = await hashPassword(password)
+      let invalidReset = false
       await store.transact((data) => {
-        const reset = data.passwordResets.find((item) => item.tokenHash === tokenHash && Date.parse(item.expiresAt) > Date.now())
-        if (!reset) throw new HttpError(400, 'INVALID_RESET_TOKEN', 'The password reset link is invalid or expired.')
-        const user = data.users.find((item) => item.id === reset.userId)
-        if (!user) throw new HttpError(400, 'INVALID_RESET_TOKEN', 'The password reset link is invalid or expired.')
+        const user = data.users.find((item) => item.email === email)
+        const reset = user && data.passwordResets.find((item) => item.userId === user.id && Date.parse(item.expiresAt) > Date.now())
+        if (!reset || (reset.attempts ?? 0) >= 5) {
+          invalidReset = true
+          return
+        }
+        const expectedHash = Buffer.from(reset.codeHash, 'hex')
+        const actualHash = Buffer.from(codeHash, 'hex')
+        if (expectedHash.length !== actualHash.length || !timingSafeEqual(expectedHash, actualHash)) {
+          reset.attempts = (reset.attempts ?? 0) + 1
+          if (reset.attempts >= 5) {
+            data.passwordResets = data.passwordResets.filter((item) => item.userId !== user.id)
+          }
+          invalidReset = true
+          return
+        }
         user.passwordSalt = null
         user.passwordHash = passwordHash
         data.sessions = data.sessions.filter((session) => session.userId !== user.id)
         data.passwordResets = data.passwordResets.filter((item) => item.userId !== user.id)
       })
+      if (invalidReset) {
+        throw new HttpError(400, 'INVALID_RESET_CODE', 'The password reset code is invalid or expired.')
+      }
       clearSessionCookie(res)
       res.json({ message: 'Password has been reset. Please sign in again.' })
     },

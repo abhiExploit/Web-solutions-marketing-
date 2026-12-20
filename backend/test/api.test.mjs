@@ -17,6 +17,49 @@ test('SMTP remains disabled without credentials and rejects partial configuratio
   )
 })
 
+test('password recovery has a safe development fallback and never prints codes in production', async () => {
+  const store = new MemoryStore()
+  const originalInfo = console.info
+  const originalNodeEnv = process.env.NODE_ENV
+  const logs = []
+  console.info = (...args) => logs.push(args.join(' '))
+  try {
+    await withApi(async (origin) => {
+      await jsonRequest(origin, '/api/auth/signup', {
+        method: 'POST',
+        body: { name: 'Dev User', email: 'dev@example.com', password: 'original-password' },
+      })
+      const response = await jsonRequest(origin, '/api/auth/forgot-password', {
+        method: 'POST',
+        body: { email: 'dev@example.com' },
+      })
+      assert.equal(response.response.status, 202)
+      assert.match(logs.join('\n'), /\d{6}/)
+      assert.equal((await store.read('passwordResets')).length, 1)
+    }, { store, developmentEmailFallback: true })
+
+    logs.length = 0
+    process.env.NODE_ENV = 'production'
+    await withApi(async (origin) => {
+      await jsonRequest(origin, '/api/auth/signup', {
+        method: 'POST',
+        body: { name: 'Production User', email: 'production@example.com', password: 'original-password' },
+      })
+      const response = await jsonRequest(origin, '/api/auth/forgot-password', {
+        method: 'POST',
+        body: { email: 'production@example.com' },
+      })
+      assert.equal(response.response.status, 503)
+      assert.equal(response.data.error.code, 'EMAIL_UNAVAILABLE')
+      assert.equal(logs.some((line) => line.includes('Development reset code')), false)
+    }, { developmentEmailFallback: true })
+  } finally {
+    console.info = originalInfo
+    if (originalNodeEnv === undefined) delete process.env.NODE_ENV
+    else process.env.NODE_ENV = originalNodeEnv
+  }
+})
+
 async function withApi(run, { store = new MemoryStore(), ...options } = {}) {
   const uploadDir = await mkdtemp(path.join(tmpdir(), `web-solutions-uploads-${randomUUID()}-`))
   const server = createApp({ store, uploadDir, ...options }).listen(0)
@@ -885,12 +928,12 @@ test('Stripe Connect onboarding and withdrawals reserve funds and safely retry t
   }, { store, paymentService })
 })
 
-test('password recovery uses a one-time hashed token and revokes existing sessions', async () => {
+test('password recovery uses a one-time hashed code and revokes existing sessions', async () => {
   const store = new MemoryStore()
-  let resetUrl
+  let resetCode
   const emailService = {
     async sendPasswordReset(message) {
-      resetUrl = message.url
+      resetCode = message.code
     },
   }
   await withApi(async (origin) => {
@@ -903,13 +946,10 @@ test('password recovery uses a one-time hashed token and revokes existing sessio
       body: { email: 'reset@example.com' },
     })
     assert.equal(request.response.status, 202)
-    assert.equal(request.data.message, 'If the account exists, a reset link has been sent.')
-    assert.match(resetUrl, /^https:\/\/example\.test\/reset\?token=/)
-
-    const token = new URL(resetUrl).searchParams.get('token')
-    assert.ok(token)
+    assert.equal(request.data.message, 'If the account exists, a reset code has been sent.')
+    assert.match(resetCode, /^\d{6}$/)
     const resetRecord = (await store.read('passwordResets'))[0]
-    assert.notEqual(resetRecord.tokenHash, token)
+    assert.notEqual(resetRecord.codeHash, resetCode)
     assert.ok(Date.parse(resetRecord.expiresAt) > Date.now())
 
     const unknownAccount = await jsonRequest(origin, '/api/auth/forgot-password', {
@@ -921,7 +961,7 @@ test('password recovery uses a one-time hashed token and revokes existing sessio
 
     const reset = await jsonRequest(origin, '/api/auth/reset-password', {
       method: 'POST',
-      body: { token, password: 'replacement-password' },
+      body: { email: 'reset@example.com', code: resetCode, password: 'replacement-password' },
     })
     assert.equal(reset.response.status, 200)
     const oldSession = await jsonRequest(origin, '/api/dashboard', { token: signup.data.token })
@@ -939,7 +979,7 @@ test('password recovery uses a one-time hashed token and revokes existing sessio
     assert.equal(newPassword.response.status, 200)
     const reusedToken = await jsonRequest(origin, '/api/auth/reset-password', {
       method: 'POST',
-      body: { token, password: 'another-password' },
+      body: { email: 'reset@example.com', code: resetCode, password: 'another-password' },
     })
     assert.equal(reusedToken.response.status, 400)
 
@@ -947,21 +987,55 @@ test('password recovery uses a one-time hashed token and revokes existing sessio
       method: 'POST',
       body: { email: 'reset@example.com' },
     })
-    const expiredToken = new URL(resetUrl).searchParams.get('token')
+    const expiredCode = resetCode
     await store.transact((data) => {
       data.passwordResets.find((item) => item.userId === signup.data.user.id).expiresAt =
         new Date(Date.now() - 1000).toISOString()
     })
     const expiredReset = await jsonRequest(origin, '/api/auth/reset-password', {
       method: 'POST',
-      body: { token: expiredToken, password: 'another-password' },
+      body: { email: 'reset@example.com', code: expiredCode, password: 'another-password' },
     })
     assert.equal(expiredReset.response.status, 400)
-    assert.equal(expiredReset.data.error.code, 'INVALID_RESET_TOKEN')
+    assert.equal(expiredReset.data.error.code, 'INVALID_RESET_CODE')
   }, {
     store,
     emailService,
-    passwordResetBaseUrl: 'https://example.test/reset',
+  })
+})
+
+test('password reset codes are locked after repeated invalid attempts', async () => {
+  const store = new MemoryStore()
+  let resetCode
+  await withApi(async (origin) => {
+    await jsonRequest(origin, '/api/auth/signup', {
+      method: 'POST',
+      body: { name: 'Code User', email: 'code@example.com', password: 'original-password' },
+    })
+    await jsonRequest(origin, '/api/auth/forgot-password', {
+      method: 'POST',
+      body: { email: 'code@example.com' },
+    })
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const invalidCode = await jsonRequest(origin, '/api/auth/reset-password', {
+        method: 'POST',
+        body: { email: 'code@example.com', code: '000000', password: 'replacement-password' },
+      })
+      assert.equal(invalidCode.response.status, 400)
+    }
+    const locked = await jsonRequest(origin, '/api/auth/reset-password', {
+      method: 'POST',
+      body: { email: 'code@example.com', code: resetCode, password: 'replacement-password' },
+    })
+    assert.equal(locked.response.status, 400)
+    assert.equal(locked.data.error.code, 'INVALID_RESET_CODE')
+  }, {
+    store,
+    emailService: {
+      async sendPasswordReset(message) {
+        resetCode = message.code
+      },
+    },
   })
 })
 

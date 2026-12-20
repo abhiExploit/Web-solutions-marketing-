@@ -16,7 +16,7 @@ export function createApiRouter(store, {
   avatarPublicUrl,
   paymentService,
   emailService,
-  passwordResetBaseUrl,
+  developmentEmailFallback,
   oauthConfig,
   frontendBaseUrl,
   fetchImpl,
@@ -25,7 +25,7 @@ export function createApiRouter(store, {
   router.use(csrfProtection)
   const auth = createAuthController(store, {
     emailService,
-    passwordResetBaseUrl,
+    developmentEmailFallback,
     oauthConfig,
     frontendBaseUrl,
     fetchImpl,

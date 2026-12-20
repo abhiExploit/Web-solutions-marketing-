@@ -7,7 +7,8 @@ import { AuthField } from '@/components/auth/auth-layout'
 import { apiRequest, jsonBody, setAuthToken, setAuthUser } from '@/lib/api-client'
 
 export function ResetPasswordForm() {
-  const [token, setToken] = useState('')
+  const [email, setEmail] = useState('')
+  const [code, setCode] = useState('')
   const [password, setPassword] = useState('')
   const [confirmation, setConfirmation] = useState('')
   const [message, setMessage] = useState('')
@@ -15,7 +16,7 @@ export function ResetPasswordForm() {
   const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
-    setToken(new URLSearchParams(window.location.search).get('token') ?? '')
+    setEmail(new URLSearchParams(window.location.search).get('email') ?? '')
   }, [])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -30,7 +31,7 @@ export function ResetPasswordForm() {
     try {
       const result = await apiRequest<{ message: string }>('/auth/reset-password', {
         method: 'POST',
-        body: jsonBody({ token, password }),
+        body: jsonBody({ email, code, password }),
       })
       setAuthToken(null)
       setAuthUser(null)
@@ -45,11 +46,32 @@ export function ResetPasswordForm() {
   return (
     <>
       <h1 className="text-3xl font-bold tracking-tight">Choose a new password</h1>
-      <p className="mt-2 text-sm text-muted-foreground">Reset links expire after 30 minutes.</p>
+      <p className="mt-2 text-sm text-muted-foreground">Enter the six-digit code from your email. Codes expire after 30 minutes.</p>
       <form className="mt-8 flex flex-col gap-4" onSubmit={submit}>
-        {!token && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">This reset link is missing or invalid.</p>}
+        {!email && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">The account email is missing. Request a new reset code.</p>}
         {error && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
         {message && <p role="status" className="rounded-lg bg-muted p-3 text-sm">{message}</p>}
+        <AuthField
+          id="reset-email"
+          label="Email address"
+          type="email"
+          placeholder="Enter your email"
+          value={email}
+          onChange={setEmail}
+          autoComplete="email"
+        />
+        <AuthField
+          id="reset-code"
+          label="Six-digit reset code"
+          type="text"
+          placeholder="123456"
+          value={code}
+          onChange={(value) => setCode(value.replace(/\D/g, '').slice(0, 6))}
+          autoComplete="one-time-code"
+          inputMode="numeric"
+          pattern="[0-9]{6}"
+          maxLength={6}
+        />
         <AuthField
           id="password"
           label="New password"
@@ -70,7 +92,7 @@ export function ResetPasswordForm() {
         />
         <button
           type="submit"
-          disabled={submitting || !token}
+          disabled={submitting || !email || code.length !== 6}
           className="h-11 rounded-lg bg-primary text-sm font-semibold text-primary-foreground disabled:opacity-60"
         >
           {submitting ? 'Updating…' : 'Update password'}

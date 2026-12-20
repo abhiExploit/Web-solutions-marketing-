@@ -20,13 +20,13 @@ export function createEmailService({
   })
 
   return {
-    async sendPasswordReset({ email, name, url }) {
+    async sendPasswordReset({ email, name, code }) {
       await transporter.sendMail({
         from,
         to: email,
         subject: 'Reset your WebSolutions password',
-        text: `Hello ${name}, use this link to reset your password. This link expires in 30 minutes: ${url}`,
-        html: `<p>Hello ${escapeHtml(name)},</p><p><a href="${escapeHtml(url)}">Reset your password</a></p><p>This link expires in 30 minutes.</p>`,
+        text: `Hello ${name}, your password reset code is ${code}. It expires in 30 minutes.`,
+        html: `<p>Hello ${escapeHtml(name)},</p><p>Your password reset code is:</p><p style="font-size:24px;font-weight:bold;letter-spacing:4px">${escapeHtml(code)}</p><p>This code expires in 30 minutes.</p>`,
       })
     },
 

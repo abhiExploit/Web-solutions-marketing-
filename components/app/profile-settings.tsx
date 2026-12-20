@@ -281,7 +281,7 @@ export function ProfileSettings({ profileOnly = false }: { profileOnly?: boolean
               </button>
             </form>
           </section>
-          <p className="mt-5 text-sm text-muted-foreground">Need to reset your password instead? <Link href="/forgot-password" className="font-semibold text-primary hover:underline">Request a reset link</Link></p>
+          <p className="mt-5 text-sm text-muted-foreground">Need to reset your password instead? <Link href="/forgot-password" className="font-semibold text-primary hover:underline">Request a reset code</Link></p>
         </>
       )}
     </>

@@ -62,9 +62,6 @@ if (production && (oauthEnabled || stripeEnabled) && new URL(frontendBaseUrl).pr
 if (production && oauthEnabled && new URL(oauthCallbackBaseUrl).protocol !== 'https:') {
   throw new Error('OAUTH_CALLBACK_BASE_URL must use HTTPS in production.')
 }
-if (production && process.env.SMTP_HOST && (!process.env.PASSWORD_RESET_BASE_URL || new URL(process.env.PASSWORD_RESET_BASE_URL).protocol !== 'https:')) {
-  throw new Error('PASSWORD_RESET_BASE_URL must use HTTPS in production when SMTP is enabled.')
-}
 const databaseSsl = process.env.DATABASE_SSL === 'true'
   ? { rejectUnauthorized: process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== 'false' }
   : false
@@ -98,7 +95,7 @@ const app = createApp({
   avatarPublicUrl,
   paymentService,
   emailService,
-  passwordResetBaseUrl: process.env.PASSWORD_RESET_BASE_URL,
+  developmentEmailFallback: !production,
   oauthConfig,
   frontendBaseUrl,
 })
