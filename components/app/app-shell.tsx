@@ -71,7 +71,7 @@ export function AppShell({ role = 'user', children }: AppShellProps) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [userName, setUserName] = useState(currentUser.name)
-  const [userAvatar, setUserAvatar] = useState(currentUser.avatar)
+  const [userAvatar, setUserAvatar] = useState('')
   const items = navByRole[role]
   const darkSidebar = role !== 'user'
 
@@ -79,7 +79,7 @@ export function AppShell({ role = 'user', children }: AppShellProps) {
     const updateUser = () => {
       const user = getAuthUser()
       setUserName(user?.name ?? currentUser.name)
-      setUserAvatar(user?.avatarUrl ?? currentUser.avatar)
+      setUserAvatar(user?.avatarUrl ?? '')
     }
     updateUser()
     window.addEventListener('websolutions:user-updated', updateUser)
@@ -88,7 +88,7 @@ export function AppShell({ role = 'user', children }: AppShellProps) {
       apiRequest<{ name: string; email: string; avatarUrl: string }>('/auth/profile')
         .then((profile) => {
           setUserName(profile.name)
-          setUserAvatar(profile.avatarUrl || currentUser.avatar)
+          setUserAvatar(profile.avatarUrl || '')
           setAuthUser({ name: profile.name, email: profile.email, avatarUrl: profile.avatarUrl })
         })
         .catch((error: unknown) => {
